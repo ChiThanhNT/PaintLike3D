@@ -71,6 +71,8 @@ namespace PaintLike.Teddy
         private Vector3 _dragAxisWorldDir = Vector3.Zero;
         private readonly List<TeddyMesh> _draggingTargetMeshes = new List<TeddyMesh>();
         private Point _lastDragMousePos = Point.Empty;
+        private bool _isDraggingStroke2D = false;
+        private SketchStroke2D? _draggingTargetStroke2D = null;
 
         // Xoay độc lập từng hình 3D quanh tâm O riêng (không xoay các hình khác)
         private bool _isRotatingObject3D = false;
@@ -157,7 +159,6 @@ namespace PaintLike.Teddy
         private Button _btnApplyCut3D = null!;
         private Button _btnApplyBezierSmooth3D = null!;
         private Button _btnApplyBend3D = null!;
-        private Button _btnToolMove3D = null!;
         private Button _btnManualCoords = null!;
 
         // Bảng Nhập Thủ Công Tọa Độ Trục Oxyz & Góc Xoay
@@ -238,7 +239,7 @@ namespace PaintLike.Teddy
             _btnCube.Click += (s, e) => DeployPresetAs2DSketch("Cube", Color.FromArgb(99, 179, 237), "Khối Hộp");
 
             _btnToolDraw2D = CreateRibbonButton(_panelTopRibbon, new Rectangle(229, 11, 66, 29), IconType.Rename, "Vẽ 2D", ButtonVariant.Default,
-                "Chế độ vẽ phác thảo 2D bằng Chuột Trái (không tự chạy 3D khi nhả chuột)");
+                "Chế độ vẽ phác thảo 2D bằng Chuột Trái (Nhấn phím F1 để chuyển đổi nhanh giữa Vẽ và Di chuyển vật thể)");
             _btnToolDraw2D.Click += (s, e) =>
             {
                 _sketchToolMode = Sketch2DToolMode.DrawStroke;
@@ -489,15 +490,11 @@ namespace PaintLike.Teddy
                 "Xóa lỗ nhăn cũ & đắp lưới Steiner-CDT + vòm Cubic Bezier khớp tiếp tuyến mặt ngoài (TV2-09 Hình 10 & 21)");
             _btnApplyBezierSmooth3D.Click += (s, e) => ApplyBezierSmoothFromSketch();
 
-            _btnApplyBend3D = CreateRibbonButton(_panelActionBar, new Rectangle(910, 6, 98, 28), IconType.Bezier, "Uốn Khối 3D", ButtonVariant.Default,
+            _btnApplyBend3D = CreateRibbonButton(_panelActionBar, new Rectangle(910, 6, 102, 28), IconType.Bezier, "Uốn Khối 3D", ButtonVariant.Default,
                 "Hỗ trợ 1 nét (Auto-Spine Bend) hoặc 2 nét (Reference → Target) để uốn khối (TV2-10). Giữ Shift khi bấm để Xoắn 3D (Twist)!");
             _btnApplyBend3D.Click += (s, e) => ApplyBend3DFromSketch();
 
-            _btnToolMove3D = CreateRibbonButton(_panelActionBar, new Rectangle(1011, 6, 108, 28), IconType.Arrows, "Di Chuyển 3D", ButtonVariant.Default,
-                "Bật chế độ Di chuyển Khối 3D sang vị trí khác (Phím M). Hoặc nắm kéo trực tiếp tâm O / mũi tên trục X, Y, Z trên khối!");
-            _btnToolMove3D.Click += (s, e) => ToggleMove3DMode();
-
-            _btnManualCoords = CreateRibbonButton(_panelActionBar, new Rectangle(1122, 6, 114, 28), IconType.Axes3D, "Nhập Tọa Độ", ButtonVariant.Default,
+            _btnManualCoords = CreateRibbonButton(_panelActionBar, new Rectangle(1016, 6, 118, 28), IconType.Axes3D, "Nhập Tọa Độ", ButtonVariant.Default,
                 "Bật / Tắt bảng Nhập thủ công Tọa độ tâm O(X, Y, Z) và Góc xoay trục (Rx°, Ry°, Rz°) (Phím T hoặc nhấp đúp tâm O)");
             _btnManualCoords.Click += (s, e) => ToggleManualCoordPanel();
 
@@ -1091,12 +1088,11 @@ namespace PaintLike.Teddy
                     }
                 }
 
-                // Kiểm tra chế độ [Di Chuyển 3D] hoặc giữ Ctrl + Kéo Chuột Trái lên khối 3D
+                // Kiểm tra chế độ Di chuyển vật thể [Phím F1] hoặc giữ Ctrl + Kéo Chuột Trái
                 if ((_sketchToolMode == Sketch2DToolMode.Move3DMesh || isCtrl) &&
-                    _algorithmStepView == TeddyAlgorithmStepView.Final3DModel &&
-                    HasVisibleMeshes())
+                    _algorithmStepView == TeddyAlgorithmStepView.Final3DModel)
                 {
-                    if (HitTestMesh(e.Location, _viewportPanel.ClientSize, out var hitMesh) && hitMesh != null)
+                    if (HasVisibleMeshes() && HitTestMesh(e.Location, _viewportPanel.ClientSize, out var hitMesh) && hitMesh != null)
                     {
                         _sketchLayer.SelectedStroke = null;
                         _selectedSurfaceLine = null;
@@ -1105,9 +1101,36 @@ namespace PaintLike.Teddy
                         StartDraggingMesh3D(TeddyAxisDragHandle.FreeCenterO, Vector3.Zero, e.Location, hitMesh);
                         return;
                     }
-                    else if (_sketchToolMode == Sketch2DToolMode.Move3DMesh)
+
+                    var hit2DMove = _sketchLayer.HitTest(e.Location, 20f)
+                        ?? ((!HasVisibleMeshes() && _sketchLayer.HasStrokes) ? (_sketchLayer.SelectedStroke ?? _sketchLayer.Strokes[_sketchLayer.Strokes.Count - 1]) : null);
+                    if (hit2DMove != null)
                     {
-                        StartDraggingMesh3D(TeddyAxisDragHandle.FreeCenterO, Vector3.Zero, e.Location);
+                        PushUndoState();
+                        _sketchLayer.SelectedStroke = hit2DMove;
+                        _selectedMesh = null;
+                        _selectedSurfaceLine = null;
+                        _isDraggingStroke2D = true;
+                        _dragMoved = false;
+                        _draggingTargetStroke2D = hit2DMove;
+                        _lastDragMousePos = e.Location;
+                        _viewportPanel.Cursor = Cursors.SizeAll;
+                        UpdateDeleteButtonState();
+                        UpdateStatus($"Đang di chuyển hình 2D [{hit2DMove.Label}] (Nhấn F1 để quay về chế độ Vẽ)...");
+                        _viewportPanel.Invalidate();
+                        return;
+                    }
+
+                    if (_sketchToolMode == Sketch2DToolMode.Move3DMesh)
+                    {
+                        if (HasVisibleMeshes())
+                        {
+                            StartDraggingMesh3D(TeddyAxisDragHandle.FreeCenterO, Vector3.Zero, e.Location);
+                        }
+                        else
+                        {
+                            UpdateStatus("Đang ở chế độ Di chuyển [F1]: Hãy kéo vào vật thể để di chuyển, hoặc nhấn [F1] để chuyển sang Vẽ 2D.");
+                        }
                         return;
                     }
                 }
@@ -1159,6 +1182,25 @@ namespace PaintLike.Teddy
             else if (_isDraggingMesh3D && e.Button == MouseButtons.Left)
             {
                 UpdateDraggingMesh3D(e.Location);
+            }
+            else if (_isDraggingStroke2D && e.Button == MouseButtons.Left && _draggingTargetStroke2D != null)
+            {
+                float dx = e.Location.X - _lastDragMousePos.X;
+                float dy = e.Location.Y - _lastDragMousePos.Y;
+                _lastDragMousePos = e.Location;
+                if (MathF.Abs(dx) > 0.01f || MathF.Abs(dy) > 0.01f)
+                {
+                    _dragMoved = true;
+                    for (int i = 0; i < _draggingTargetStroke2D.Points.Count; i++)
+                    {
+                        var pt = _draggingTargetStroke2D.Points[i];
+                        _draggingTargetStroke2D.Points[i] = new PointF(pt.X + dx, pt.Y + dy);
+                    }
+                    SyncCameraPivotToActiveShape();
+                    Vector3 p = _camera.PivotWorld;
+                    UpdateStatus($"Đang di chuyển hình 2D → O({(int)MathF.Round(p.X)}, {(int)MathF.Round(p.Y)}, {(int)MathF.Round(p.Z)}) [F1: Vẽ/Di chuyển]");
+                    _viewportPanel.Invalidate();
+                }
             }
             else if (_isDrawingStroke && e.Button == MouseButtons.Left)
             {
@@ -1257,6 +1299,27 @@ namespace PaintLike.Teddy
             if (e.Button == MouseButtons.Left && _isDraggingMesh3D)
             {
                 FinishDraggingMesh3D(e.Location);
+                return;
+            }
+
+            if (e.Button == MouseButtons.Left && _isDraggingStroke2D)
+            {
+                bool moved2D = _dragMoved;
+                _isDraggingStroke2D = false;
+                _dragMoved = false;
+                _draggingTargetStroke2D = null;
+                _viewportPanel.Cursor = GetDefaultModeCursor();
+                if (!moved2D)
+                {
+                    if (_undoStack.Count > 0) _undoStack.Pop();
+                    if (!_hasMovedSignificantly) HandleViewportClick(e.Location);
+                }
+                else
+                {
+                    SyncCameraPivotToActiveShape();
+                    UpdateStatus("Đã di chuyển hình 2D sang vị trí mới. Nhấn [F1] để chuyển về chế độ Vẽ.");
+                }
+                _viewportPanel.Invalidate();
                 return;
             }
 
@@ -2672,8 +2735,8 @@ namespace PaintLike.Teddy
                 : Sketch2DToolMode.Move3DMesh;
             Update2DToolSelection();
             UpdateStatus(_sketchToolMode == Sketch2DToolMode.Move3DMesh
-                ? "Đang bật [Di Chuyển 3D]: Kéo Chuột Trái vào khối 3D (hoặc kéo tâm O / trục X, Y, Z) để dời khối sang vị trí mới! (Shift + Kéo để dời tất cả)"
-                : "Đã quay về chế độ [Vẽ 2D]: Kéo Chuột Trái vẽ nét 2D mới, hoặc nắm trực tiếp tâm O / trục X, Y, Z để di chuyển khối.");
+                ? "Đang bật chế độ [DI CHUYỂN VẬT THỂ - F1]: Kéo Chuột Trái vào vật thể 3D/2D (hoặc trục Oxyz) để dời vị trí! Nhấn lại [F1] để Vẽ."
+                : "Đã chuyển sang chế độ [VẼ 2D - F1]: Kéo Chuột Trái vẽ nét 2D mới (nhấn [F1] khi muốn di chuyển vật thể).");
             _viewportPanel.Invalidate();
         }
 
@@ -3018,10 +3081,6 @@ namespace PaintLike.Teddy
         {
             UITheme.SetButtonSelected(_btnToolDraw2D, _sketchToolMode == Sketch2DToolMode.DrawStroke);
             UITheme.SetButtonSelected(_btnToolErase2D, _sketchToolMode == Sketch2DToolMode.EraseStroke);
-            if (_btnToolMove3D != null)
-            {
-                UITheme.SetButtonSelected(_btnToolMove3D, _sketchToolMode == Sketch2DToolMode.Move3DMesh);
-            }
             if (_viewportPanel != null)
             {
                 _viewportPanel.Cursor = GetDefaultModeCursor();
@@ -3057,9 +3116,9 @@ namespace PaintLike.Teddy
                 _lblModeBadge.Text = "2D ERASER MODE";
                 _lblModeBadge.BackColor = UITheme.AccentDanger;
             }
-            else if (_sketchToolMode == Sketch2DToolMode.Move3DMesh || _isDraggingMesh3D)
+            else if (_sketchToolMode == Sketch2DToolMode.Move3DMesh || _isDraggingMesh3D || _isDraggingStroke2D)
             {
-                _lblModeBadge.Text = "3D MOVE MODE";
+                _lblModeBadge.Text = "DI CHUYỂN [F1]";
                 _lblModeBadge.BackColor = UITheme.AccentSuccess;
             }
             else if (_activeCutPattern != TeddyCutPattern.Freehand)
@@ -3074,7 +3133,7 @@ namespace PaintLike.Teddy
             }
             else
             {
-                _lblModeBadge.Text = "2D SKETCH MODE";
+                _lblModeBadge.Text = "VẼ 2D [F1: DỜI]";
                 _lblModeBadge.BackColor = UITheme.AccentPrimary;
             }
 
@@ -3329,6 +3388,11 @@ namespace PaintLike.Teddy
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (keyData == Keys.F1)
+            {
+                ToggleMove3DMode();
+                return true;
+            }
             if (keyData == (Keys.Control | Keys.Z))
             {
                 PerformUndo();
@@ -3372,11 +3436,6 @@ namespace PaintLike.Teddy
             if (keyData == Keys.A)
             {
                 Toggle3DAxes();
-                return true;
-            }
-            if (keyData == Keys.M)
-            {
-                ToggleMove3DMode();
                 return true;
             }
             if (keyData == Keys.B)
