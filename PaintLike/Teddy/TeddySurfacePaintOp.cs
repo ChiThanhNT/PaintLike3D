@@ -5,9 +5,9 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+
     /// Phân loại ý định cử chỉ trong chế độ PAINTING theo đúng Sơ đồ Hình 4 (trang 3 bài báo Teddy).
-    /// </summary>
+
     public enum PaintingStrokeIntent
     {
         None,
@@ -17,15 +17,15 @@ namespace PaintLike.Teddy
         ErasePaintedStrokes     // Nét gạch xóa zíc-zắc (Scribbling: sl/pl > 1.5) -> Xóa nét vẽ bề mặt
     }
 
-    /// <summary>
+
     /// [TV2-02] Xử lý phân loại cử chỉ trên bề mặt mô hình 3D, vẽ nét 3D (Surface Painting - Mục 4.3 & 5.2)
     /// và xóa nét vẽ bằng cử chỉ Scribbling.
-    /// </summary>
+
     public static class TeddySurfacePaintOp
     {
-        /// <summary>
+    
         /// Phân tích nét vẽ của người dùng khi đang ở chế độ PAINTING để chọn đúng thao tác theo Hình 4 bài báo.
-        /// </summary>
+    
         public static PaintingStrokeIntent AnalyzeStrokeIntent(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawStroke,
@@ -115,10 +115,10 @@ namespace PaintLike.Teddy
             return PaintingStrokeIntent.None;
         }
 
-        /// <summary>
+    
         /// [TV2-06] Thực thi dán nét 2D lên bề mặt 3D (Ray-Plane Adjacency Splicing + Fold Detection)
         /// hoặc tự động xóa nét mặt trước có kiểm tra độ sâu nếu phát hiện cử chỉ gạch xóa (Scribble: sl/pl > 1.5).
-        /// </summary>
+    
         public static bool TryPaintOrDepthEraseOnSurface(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawStroke,
@@ -187,9 +187,9 @@ namespace PaintLike.Teddy
             return true;
         }
 
-        /// <summary>
+    
         /// Thực hiện thêm nét vẽ 3D bám trên bề mặt mô hình (Mục 4.3 & 5.2 - Hình 16).
-        /// </summary>
+    
         public static void AddSurfaceLine(TeddyMesh mesh, List<Vector3> surfacePoints, Color color, float width = 2.8f)
         {
             if (mesh == null || surfacePoints == null || surfacePoints.Count < 2)
@@ -204,9 +204,9 @@ namespace PaintLike.Teddy
             });
         }
 
-        /// <summary>
+    
         /// Tạo vòng chọn màu đỏ (Base Ring) trên bề mặt để bắt đầu chế độ Extrusion Mode (Mục 4.4 - Hình 3i).
-        /// </summary>
+    
         public static Vector3 SetExtrusionBaseRing(TeddyMesh mesh, List<Vector3> ringPoints)
         {
             mesh.ActiveBaseRing = new TeddySurfaceLine

@@ -5,9 +5,9 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+    
     /// [TV2-06] Kết quả chiếu nét vẽ 2D lên bề mặt 3D theo phương pháp Bounded Ray-Plane Adjacency Splicing (Mục 5.2 - Hình 16).
-    /// </summary>
+  
     public enum SurfaceProjectionStatus
     {
         Success,
@@ -15,16 +15,16 @@ namespace PaintLike.Teddy
         FoldDetected
     }
 
-    /// <summary>
+    
     /// [TV2-01, TV2-02 & TV2-06] Hệ thống chiếu tia (Raycasting), chiếu nét vẽ bề mặt theo giao tuyến mặt phẳng tia
     /// và liên kết tam giác kề nhau (Bounded Ray-Plane Adjacency Splicing - Hình 16), phát hiện nếp gấp khuất (Fold Check),
     /// xóa nét bề mặt có kiểm tra độ sâu mặt trước (Depth-Checked Erase) và tính pháp tuyến vòng đùn (Mục 5.3).
-    /// </summary>
+  
     public static class TeddyRaycaster
     {
-        /// <summary>
+        
         /// Thuật toán Möller–Trumbore kiểm tra giao điểm tia (Origin, Dir) với tam giác (V0, V1, V2).
-        /// </summary>
+      
         public static bool RayIntersectsTriangle(
             Vector3 rayOrigin,
             Vector3 rayDir,
@@ -67,9 +67,9 @@ namespace PaintLike.Teddy
             return false;
         }
 
-        /// <summary>
+        
         /// Bắn một tia từ tọa độ màn hình vào TeddyMesh, trả về điểm giao trên mặt tam giác gần Camera nhất.
-        /// </summary>
+      
         public static bool RaycastMesh(
             TeddyMesh mesh,
             PointF screenPt,
@@ -118,11 +118,11 @@ namespace PaintLike.Teddy
             return found;
         }
 
-        /// <summary>
+        
         /// [TV2-06 & Mục 5.2 - Hình 16] Chiếu nét vẽ 2D lên bề mặt 3D bằng giao tuyến mặt phẳng tia có biên
         /// (Bounded Ray-Plane Intersection) kết hợp bước qua liên kết tam giác kề nhau (tri.Neighbors).
         /// Tự động phát hiện và hủy nét nếu nét vẽ vượt qua nếp gấp che khuất (Fold Check) hoặc nhảy giữa hai mảng mặt không kề nhau.
-        /// </summary>
+      
         public static SurfaceProjectionStatus TryProjectStrokeWithRayPlaneSplicing(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawScreenStroke,
@@ -570,10 +570,10 @@ namespace PaintLike.Teddy
             return true;
         }
 
-        /// <summary>
+        
         /// [Mục 5.2 - Hình 16] Chiếu một nét vẽ 2D trên màn hình lên bề mặt 3D của mô hình để tạo SurfaceLine.
         /// Ưu tiên sử dụng Bounded Ray-Plane Adjacency Splicing (TV2-06); trả về số điểm chiếu hợp lệ.
-        /// </summary>
+      
         public static List<Vector3> ProjectStrokeToSurface(
             TeddyMesh mesh,
             IReadOnlyList<PointF> screenStroke,
@@ -595,10 +595,10 @@ namespace PaintLike.Teddy
             return surfacePoints;
         }
 
-        /// <summary>
+        
         /// [TV2-06 & Mục 4.3 - Hình 3u-w] Xóa các nét vẽ bề mặt (SurfaceLines) bị gạch đè bởi cử chỉ Scribbling,
         /// có KIỂM TRA ĐỘ SÂU MẶT TRƯỚC (Depth-Checked Visibility) để không bao giờ xóa nhầm nét vẽ ở mặt khuất phía sau khối 3D!
-        /// </summary>
+      
         public static int EraseSurfaceLines(
             TeddyMesh mesh,
             IReadOnlyList<PointF> scribbleStroke,
@@ -714,11 +714,11 @@ namespace PaintLike.Teddy
             return erasedLineOrSegCount;
         }
 
-        /// <summary>
+        
         /// [Mục 5.3 - Chú thích 2 trang 6] Tính vector pháp tuyến của vòng khép kín 3D (Base Ring)
         /// bằng công thức diện tích có hướng (Signed Area) chiếu lên 3 mặt phẳng YZ, ZX, XY:
         /// v = Normalize(Ayz, Azx, Axy).
-        /// </summary>
+      
         public static Vector3 ComputeRingNormal(IReadOnlyList<Vector3> ring)
         {
             if (ring == null || ring.Count < 3)

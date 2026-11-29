@@ -5,9 +5,9 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+
     /// Các chế độ hoạt động của hệ thống cử chỉ Teddy (Hình 4 trang 3 bài báo SIGGRAPH '99).
-    /// </summary>
+   
     public enum TeddyGestureMode
     {
         Creation,   // Chưa có vật thể: Vẽ 1 nét khép kín để tạo mô hình 3D mới
@@ -16,15 +16,15 @@ namespace PaintLike.Teddy
         Bending     // Chế độ uốn biến dạng 2 nét (Reference stroke -> Target stroke)
     }
 
-    /// <summary>
+
     /// [TV3-01] Xử lý nét vẽ 2D (Uniform Resampling), kiểm tra tự cắt (Self-Intersection),
     /// tính bao lồi nhận diện cử chỉ gạch xóa (Scribbling: sl/pl > 1.5) theo Mục 4 & 5 bài báo Teddy.
-    /// </summary>
+   
     public static class StrokeProcessor
     {
-        /// <summary>
+    
         /// [Mục 5] Lấy mẫu lại nét vẽ thô từ chuột thành đa tuyến mượt có độ dài cạnh đều nhau (Uniform Edge Length).
-        /// </summary>
+       
         public static List<PointF> ResampleUniform(IReadOnlyList<PointF> rawStroke, float targetEdgeLength = 16f, bool closeLoop = false)
         {
             var result = new List<PointF>();
@@ -97,11 +97,11 @@ namespace PaintLike.Teddy
             return result;
         }
 
-        /// <summary>
+    
         /// [Mục 4.3 - Chú thích 1 trang 4] Kiểm tra cử chỉ gạch xóa / làm mượt (Scribbling):
         /// Một nét vẽ được nhận diện là Scribbling khi sl / pl > 1.5,
         /// trong đó sl là tổng chiều dài nét vẽ và pl là chu vi bao lồi (Convex Hull perimeter) của nó.
-        /// </summary>
+       
         public static bool IsScribbling(IReadOnlyList<PointF> stroke, out float slPlRatio)
         {
             slPlRatio = 0f;
@@ -121,9 +121,9 @@ namespace PaintLike.Teddy
             return slPlRatio > 1.5f;
         }
 
-        /// <summary>
+    
         /// Kiểm tra xem người dùng vẽ nét trên bề mặt có chủ ý khép kín (tạo Base Ring để Extrude) hay không.
-        /// </summary>
+       
         public static bool IsClosedSurfaceStroke(IReadOnlyList<PointF> stroke)
         {
             if (stroke == null || stroke.Count < 8)
@@ -137,9 +137,9 @@ namespace PaintLike.Teddy
             return endToStart <= MathF.Max(36f, totalLen * 0.22f);
         }
 
-        /// <summary>
+    
         /// [Mục 4.2 & 5.1] Kiểm tra đa giác 2D có tự cắt (Self-Intersecting) hay không.
-        /// </summary>
+       
         public static bool IsSelfIntersecting(IReadOnlyList<PointF> polygon, bool isClosed = true)
         {
             if (polygon == null || polygon.Count < 4)
@@ -170,9 +170,9 @@ namespace PaintLike.Teddy
             return false;
         }
 
-        /// <summary>
+    
         /// Tính tổng chiều dài chuỗi điểm 2D.
-        /// </summary>
+       
         public static float ComputePolylineLength(IReadOnlyList<PointF> pts, bool closed)
         {
             if (pts == null || pts.Count < 2) return 0f;
@@ -184,9 +184,9 @@ namespace PaintLike.Teddy
             return sum;
         }
 
-        /// <summary>
+    
         /// Thuật toán Monotone Chain tìm Bao lồi (Convex Hull) của tập điểm 2D trong O(N log N).
-        /// </summary>
+       
         public static List<PointF> ComputeConvexHull(IReadOnlyList<PointF> points)
         {
             var sorted = new List<PointF>(points);

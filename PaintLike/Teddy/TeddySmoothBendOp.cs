@@ -5,21 +5,21 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+
     /// [TV2-05, TV2-09 & TV2-10] Thực hiện phép Làm mượt vùng chọn bằng Xóa Lỗ + Steiner-CDT + Cubic Bezier đa mặt phẳng
     /// (Mục 4.6 & 5.5, Hình 10, 21), phép Uốn biến dạng 1 nét Auto-Spine hoặc 2 nét (Mục 4.7, Hình 11),
     /// tạo gờ sắc (Crease Stroke) và xoắn khối (Twisting - Mục 8).
-    /// </summary>
+
     public static class TeddySmoothBendOp
     {
-        /// <summary>
+    
         /// [TV2-09 & Mục 4.6, 5.5 - Hình 10, 21] Làm mượt vùng bề mặt được bao quanh bởi Vòng Đế Đỏ (ActiveBaseRing):
         /// 1. Định khung cục bộ Z || ringNormal, tách vòng biên lỗ đơn và lưu pháp tuyến mặt ngoài.
         /// 2. Xóa toàn bộ tam giác cũ nhăn nhúm bên trong vòng (True Hole-Deleting).
         /// 3. Chia lưới lỗ mới bằng Delaunay2D.TriangulateQualitySteinerCDT (TV1-08).
         /// 4. Nội suy độ cao Z từng đỉnh Steiner qua các cặp mặt phẳng đối diện bằng Cubic Bezier khớp tiếp tuyến mặt ngoài (Hình 21c).
         /// 5. Áp dụng Taubin Surface Fairing cục bộ trên các đỉnh mới (Hình 21d) và lưu dữ liệu minh họa Bước 7.
-        /// </summary>
+    
         public static bool TrySmoothRegionInBaseRing(
             TeddyMesh mesh,
             out string statusMessage)
@@ -548,10 +548,10 @@ namespace PaintLike.Teddy
             return true;
         }
 
-        /// <summary>
+    
         /// [Hình 2 bài báo] Tô màu chất liệu (Texture/Face Color) cho tất cả các mặt tam giác nằm bên trong vòng chọn ActiveBaseRing.
         /// Giúp tạo các mô hình thú bông đa sắc (mõm kem, tai nâu, má hồng, cuống lá xanh...) giống Hình 2 trang 1.
-        /// </summary>
+    
         public static bool TryFillColorInBaseRing(
             TeddyMesh mesh,
             Color fillColor,
@@ -619,12 +619,12 @@ namespace PaintLike.Teddy
             return paintedFaces > 0;
         }
 
-        /// <summary>
+    
         /// [Mục 4.7 - Hình 11] Thực hiện phép Uốn / Biến dạng mô hình (Bending / Freeform Warp)
         /// bằng 2 nét vẽ: Reference Stroke (đường chuẩn gốc) và Target Stroke (đường đích).
         /// Dịch chuyển các đỉnh song song với màn hình sao cho quan hệ không gian với Target Stroke
         /// khớp với quan hệ ban đầu đối với Reference Stroke.
-        /// </summary>
+    
         public static bool TryBendMeshWithStrokes(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawRefStroke,
@@ -759,10 +759,10 @@ namespace PaintLike.Teddy
             return true;
         }
 
-        /// <summary>
+    
         /// [TV2-10 - Mục 4.7] Hỗ trợ Uốn khối 3D bằng 1 nét (tự động bắt trục Spine / trục chính khối làm Reference)
         /// hoặc 2 nét phác thảo 2D (Nét #1 Reference → Nét #2 Target).
-        /// </summary>
+    
         public static bool TryAutoSpineOrTwoStrokeBend(
             TeddyMesh mesh,
             IReadOnlyList<SketchStroke2D> freehandStrokes,
@@ -895,9 +895,9 @@ namespace PaintLike.Teddy
             return line;
         }
 
-        /// <summary>
+    
         /// [TV2-10 - Mục 8 Extensions] Tạo gờ sắc / đường gân nổi 3D (Crease Stroke) dọc theo nét vẽ 2D trên bề mặt khối.
-        /// </summary>
+    
         public static bool TryApplyCreaseStroke(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawStroke,
@@ -976,9 +976,9 @@ namespace PaintLike.Teddy
             return displacedCount > 0;
         }
 
-        /// <summary>
+    
         /// [TV2-10 - Mục 8 Extensions] Xoắn khối 3D (Twisting) quanh trục nét phác thảo (hoặc trục Spine chính).
-        /// </summary>
+    
         public static bool TryTwistMeshAlongStroke(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawAxisStroke,

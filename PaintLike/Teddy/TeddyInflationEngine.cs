@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+    
     /// [TV1-03, TV1-04 & TV1-05] Engine Tạo Khối 3D từ Đường Viền 2D (Inflation Algorithm - Mục 5.1 bài báo Teddy).
     /// Thực hiện đầy đủ quy trình:
     /// 1. Chuẩn hóa đa giác 2D & kiểm tra tự cắt.
@@ -13,19 +13,19 @@ namespace PaintLike.Teddy
     /// 3. Cắt tỉa nhánh phụ bằng kiểm tra nửa đường tròn (Pruning - Hình 14) & rút trích trục xương sống (Spine - Hình 13e).
     /// 4. Chia lưới 2D dọc theo Spine (Hình 13f), nâng cao độ Z tỉ lệ thuận với bề rộng vùng (Hình 15b).
     /// 5. Khâu mặt lưới thiết diện hình Oval đối xứng (+Z và -Z) (Hình 15c-d) và làm mịn lưới (Mesh Refinement).
-    /// </summary>
+  
     public static class TeddyInflationEngine
     {
-        /// <summary>
+        
         /// [TV1-07] Số bậc chia góc đều cho cung 1/4 elip (θ_k = π·k / (2·K), bước 15°).
         /// Mặt cắt toàn phần gồm 2K = 12 đoạn tròn đều, góc nhị diện tại biên Z=0 chỉ 15° (cos 15° ≈ 0.966) -> xoay 90° mượt tuyệt đối.
-        /// </summary>
+      
         public const int QuarterOvalSteps = 6;
 
-        /// <summary>
+        
         /// [TV1-07] Hàm tính tọa độ cung 1/4 elip theo góc θ = (π/2)·wBound:
         /// xy = Lerp(spinePt, boundPt, sin(θ)), z = spineHeight * cos(θ).
-        /// </summary>
+      
         public static void EvaluateAngularQuarterOval(
             Vector2 spinePt,
             Vector2 boundPt,
@@ -54,9 +54,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// Tạo một TeddyMesh 3D hoàn chỉnh từ nét vẽ 2D khép kín của người dùng trên màn hình.
-        /// </summary>
+      
         public static bool TryCreateMeshFromStroke(
             IReadOnlyList<PointF> rawScreenStroke,
             VirtualTrackballCamera camera,
@@ -217,10 +217,10 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// [Mục 5.1 - Hình 13 & 14] Cắt tỉa các tam giác Terminal (T) bằng kiểm tra nửa đường tròn,
         /// rút trích trục xương sống (Chordal Axis / Spine) và chia nhỏ các tam giác Sleeve (S) / Junction (J).
-        /// </summary>
+      
         private static void BuildPrunedSpineAndBaseMesh(
             List<Vector2> vertices2D,
             int boundaryCount,
@@ -609,10 +609,10 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// [TV1-07 & Mục 5.1 - Hình 15c, 15d] Chuyển đổi từng tam giác cơ sở 2D thành mặt cong Quarter-Oval 3D
         /// theo tham số hóa góc đều θ_k = π·k / (2K) (sin θ, cos θ) và khâu đối xứng mặt trước (+Z) & sau (-Z).
-        /// </summary>
+      
         private static TeddyMesh ConstructSymmetricOvalMesh(
             List<Vector2> vertices2D,
             List<bool> isSpineVertex,

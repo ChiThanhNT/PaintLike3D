@@ -4,9 +4,9 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
-    /// Tam giác phẳng 2D kết quả từ Constrained Delaunay Triangulation (CDT - Hình 13b).
-    /// </summary>
+    
+    /// Tam giác phẳng 2D kết quả từ Constrained Delaunay Triangulation
+ 
     public class Tri2D
     {
         public int V0;
@@ -44,11 +44,11 @@ namespace PaintLike.Teddy
         }
     }
 
-    /// <summary>
+    
     /// [TV1-08] Kết quả chia lưới 2D chất lượng cao Steiner-CDT (Shewchuk [22] / Ruppert Delaunay Refinement).
     /// Bảo toàn nguyên vẹn chỉ số đỉnh biên gốc 0..(BoundaryVertexCount - 1) khi allowBoundarySplit = false,
     /// đồng thời chèn thêm điểm Steiner tâm ngoại tiếp để nâng góc nhỏ nhất lên > 18°.
-    /// </summary>
+   
     public class SteinerCdtResult
     {
         public List<Vector2> Vertices { get; set; } = new List<Vector2>();
@@ -61,10 +61,10 @@ namespace PaintLike.Teddy
         public float MaxEdgeLength { get; set; }
     }
 
-    /// <summary>
+   
     /// [TV1-02, TV1-06 & TV1-08] Thuật toán chia lưới tam giác Constrained Delaunay Triangulation (CDT - Mục 5.1, Hình 13b)
     /// và Bộ chia lưới 2D chất lượng cao Steiner-CDT (Shewchuk [22] - Mục 5.4 & 5.5).
-    /// </summary>
+ 
     public static class Delaunay2D
     {
         public static List<Tri2D> TriangulatePolygonCDT(List<Vector2> polygon)
@@ -273,9 +273,9 @@ namespace PaintLike.Teddy
             return (c1 * c2 < -1e-5f) && (c3 * c4 < -1e-5f);
         }
 
-        /// <summary>
+        
         /// Kiểm tra điểm D có nằm bên trong đường tròn ngoại tiếp tam giác (A, B, C) hay không.
-        /// </summary>
+     
         private static bool IsPointInCircumcircle(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
         {
             // Đảm bảo (A, B, C) ngược chiều kim đồng hồ
@@ -376,10 +376,10 @@ namespace PaintLike.Teddy
             return (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
         }
 
-        /// <summary>
+        
         /// [TV1-06] Chọn đường chéo tối ưu Delaunay cho tứ giác lồi (a, b, c, d) theo thứ tự CCW:
         /// Trả về true nếu đường chéo (a, c) cho góc nhỏ nhất tốt hơn đường chéo (b, d).
-        /// </summary>
+     
         public static bool PreferDiagonalAC(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
         {
             // Kiểm tra tính hợp lệ CCW cho cả hai cách chia
@@ -423,7 +423,7 @@ namespace PaintLike.Teddy
         // [TV1-08] BỘ CHIA LƯỚI 2D STEINER-CDT CHẤT LƯỢNG CAO (SHEWCHUK [22])
         // =========================================================================
 
-        /// <summary>
+
         /// [TV1-08] Chia lưới tam giác 2D chất lượng cao cho đa giác lõm bất kỳ theo thuật toán Shewchuk [22] / Ruppert:
         /// - Khởi tạo CDT (Ear-Clipping + Constrained Lawson Flips) bảo toàn 100% các cạnh biên bị ràng buộc.
         /// - Chèn điểm Steiner tại tâm ngoại tiếp (Circumcenter) / Off-center của tam giác xấu nhất (góc < minAngleDegrees hoặc cạnh > maxEdgeLength).
@@ -431,7 +431,7 @@ namespace PaintLike.Teddy
         /// - Tùy chọn allowBoundarySplit: false để giữ cố định 1:1 đỉnh biên (dùng cho nắp mặt cắt TV2-08 & đắp lỗ Bezier TV2-09),
         ///   hoặc true để chia đôi cạnh biên bị xâm lấn đường tròn đường kính (Ruppert thuần túy).
         /// - Giữ nguyên thứ tự chỉ số đỉnh biên 0..(N-1) khớp chính xác với danh sách đầu vào kể cả khi đa giác đầu vào cùng chiều kim đồng hồ.
-        /// </summary>
+
         public static SteinerCdtResult TriangulateQualitySteinerCDT(
             IReadOnlyList<Vector2> boundaryPolygon,
             float minAngleDegrees = 21.0f,
@@ -668,10 +668,8 @@ namespace PaintLike.Teddy
             result.MaxEdgeLength = maxEdge;
             return result;
         }
-
-        /// <summary>
+        
         /// Tính thống kê chất lượng tam giác 2D (góc nhỏ nhất toàn lưới, trung bình góc nhỏ nhất từng tam giác, cạnh dài nhất).
-        /// </summary>
         public static void ComputeMeshQualityStats(
             IReadOnlyList<Vector2> vertices,
             IReadOnlyList<Tri2D> triangles,

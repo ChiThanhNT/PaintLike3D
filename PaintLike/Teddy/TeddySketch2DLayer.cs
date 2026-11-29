@@ -6,9 +6,9 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+    
     /// Công cụ thao tác trên Lớp Phác Thảo 2D (Stage A trước khi click nút thực thi thuật toán 3D).
-    /// </summary>
+
     public enum Sketch2DToolMode
     {
         DrawStroke,     // Vẽ nét phác thảo 2D bằng Chuột Trái
@@ -16,9 +16,9 @@ namespace PaintLike.Teddy
         Move3DMesh      // Di chuyển hình 3D sang vị trí khác bằng Chuột Trái
     }
 
-    /// <summary>
+    
     /// Một nét phác thảo 2D tạm thời trong bộ đệm trước khi người dùng click nút chức năng 3D.
-    /// </summary>
+
     public class SketchStroke2D
     {
         public List<PointF> Points { get; set; } = new List<PointF>();
@@ -71,11 +71,11 @@ namespace PaintLike.Teddy
         }
     }
 
-    /// <summary>
+    
     /// [TV3-06B] Lớp Phác Thảo 2D Độc Lập (Persistent 2D Sketch Overlay Buffer).
     /// Quản lý toàn bộ nét vẽ nháp 2D khi kéo Chuột Trái, kiểm tra tự cắt, làm mượt/tẩy/nối kín 2D
     /// và hiển thị trực quan đè lên không gian 3D trước khi người dùng click nút áp dụng thuật toán 3D.
-    /// </summary>
+
     public class TeddySketch2DLayer
     {
         private int _nextStrokeSeq = 1;
@@ -147,10 +147,10 @@ namespace PaintLike.Teddy
             return stroke;
         }
 
-        /// <summary>
+        
         /// Triển khai một hình mẫu (Khối Cầu, Khối Hộp, Gấu Teddy, Quả Cherry, Con Rắn) ở dạng nét phác thảo 2D thuần túy.
         /// Nếu đã có nét 2D trùng vị trí tâm, tự động dịch ngang gọn gàng để không đè lên nhau.
-        /// </summary>
+    
         public SketchStroke2D? AddPresetStroke(
             IReadOnlyList<PointF> points,
             Color strokeColor,
@@ -241,6 +241,520 @@ namespace PaintLike.Teddy
             Strokes.Add(stroke);
             SelectedStroke = stroke;
             return stroke;
+        }
+
+        /// <summary>
+        /// Chuyển đổi ngược một Khối 3D (TeddyMesh) về trạng thái nét vẽ phác thảo 2D (SketchStroke2D)
+        /// khớp chính xác tọa độ, tỉ lệ thu phóng và góc nhìn hiện tại trên màn hình:
+        /// - Nếu khối chưa bị biến đổi hình học/góc xoay: khôi phục nguyên bản biên 2D (bảo toàn PresetKey nếu có).
+        /// - Nếu khối đã xoay 3D, đùn lồi/khoét lõm, cắt Zíc-zắc/Cong/Sóng, uốn cong hoặc nhập từ .OBJ:
+        ///   trích xuất đường viền bóng chiếu ngoài (2D Projected Silhouette) khép kín & làm mượt bảo toàn thể tích Taubin 2D.
+        /// </summary>
+        public List<SketchStroke2D> ConvertMeshTo2DSketchStrokes(
+            TeddyMesh mesh,
+            VirtualTrackballCamera camera,
+            Size viewport)
+        {
+            var created = new List<SketchStroke2D>();
+            if (mesh == null || mesh.IsEmpty || mesh.Vertices.Count < 3 || mesh.Triangles.Count == 0)
+                return created;
+
+            if (viewport.Width < 50 || viewport.Height < 50)
+                viewport = new Size(1000, 560);
+
+            ComputeMeshWorldBounds(mesh, out Vector3 wMin, out Vector3 wMax);
+            Vector3 centerWorld = (wMin + wMax) * 0.5f;
+            Vector3 centerScreen3 = camera.ProjectToScreen(centerWorld, viewport);
+            PointF center2D = new PointF(centerScreen3.X, centerScreen3.Y);
+
+            // 1. Trường hợp Khối Cầu chưa biến đổi cấu trúc (kể cả đã di chuyển hoặc xoay): luôn có hình chiếu là Đường Tròn 2D
+            if (!mesh.HasTopologyModified && mesh.SourcePresetKey == "Sphere")
+            {
+                float maxWorldRadius = 0f;
+                foreach (var v in mesh.Vertices)
+                {
+                    float d = Vector3.Distance(v, centerWorld);
+                    if (d > maxWorldRadius) maxWorldRadius = d;
+                }
+                float radiusPx = Math.Clamp(maxWorldRadius * camera.Zoom, 18f, 900f);
+                var circlePts = new List<PointF>(65);
+                const int segs = 64;
+                for (int i = 0; i <= segs; i++)
+                {
+                    float a = (2f * MathF.PI * i) / segs;
+                    circlePts.Add(new PointF(
+                        center2D.X + radiusPx * MathF.Cos(a),
+                        center2D.Y + radiusPx * MathF.Sin(a)));
+                }
+
+                var spStroke = CreateClosed2DStrokeFromLoop(
+                    circlePts,
+                    mesh.BaseColor,
+                    presetKey: "Sphere",
+                    labelPrefix: "2D: Khối Cầu");
+                Strokes.Add(spStroke);
+                SelectedStroke = spStroke;
+                created.Add(spStroke);
+                return created;
+            }
+
+            // 2. Trường hợp Khối Hộp chưa biến đổi & chưa xoay thủ công (Camera đang nhìn trực diện): khôi phục Hình Vuông 2D gốc
+            if (!mesh.HasTopologyModified &&
+                !mesh.HasUserRotated &&
+                mesh.SourcePresetKey == "Cube" &&
+                MathF.Abs(camera.Rotation.W) > 0.998f)
+            {
+                float maxCornerDist = 0f;
+                foreach (var v in mesh.Vertices)
+                {
+                    float d = Vector3.Distance(v, centerWorld);
+                    if (d > maxCornerDist) maxCornerDist = d;
+                }
+                float halfSizeWorld = maxCornerDist / MathF.Sqrt(3f);
+                float halfPx = Math.Clamp(halfSizeWorld * camera.Zoom, 18f, 900f);
+
+                PointF[] corners = new PointF[]
+                {
+                    new PointF(center2D.X - halfPx, center2D.Y - halfPx),
+                    new PointF(center2D.X + halfPx, center2D.Y - halfPx),
+                    new PointF(center2D.X + halfPx, center2D.Y + halfPx),
+                    new PointF(center2D.X - halfPx, center2D.Y + halfPx),
+                    new PointF(center2D.X - halfPx, center2D.Y - halfPx)
+                };
+                var sqPts = TeddyCutPatternGenerator.SubdivideSharpPolyline(corners, 10f);
+                if (StrokeProcessor.Distance(sqPts[0], sqPts[sqPts.Count - 1]) > 1.0f)
+                    sqPts.Add(sqPts[0]);
+
+                var cbStroke = CreateClosed2DStrokeFromLoop(
+                    sqPts,
+                    mesh.BaseColor,
+                    presetKey: "Cube",
+                    labelPrefix: "2D: Khối Hộp");
+                Strokes.Add(cbStroke);
+                SelectedStroke = cbStroke;
+                created.Add(cbStroke);
+                return created;
+            }
+
+            // 3. Trường hợp khối tạo từ nét 2D / Mẫu bài báo chưa bị cắt/đùn/uốn & mặt phẳng biên vẫn song song màn hình
+            if (!mesh.HasTopologyModified &&
+                mesh.DebugInfo != null &&
+                mesh.DebugInfo.BoundaryPolygon3D.Count >= 4)
+            {
+                float minVZ = float.MaxValue, maxVZ = float.MinValue;
+                var boundaryScreen = new List<PointF>(mesh.DebugInfo.BoundaryPolygon3D.Count + 1);
+                foreach (var p3 in mesh.DebugInfo.BoundaryPolygon3D)
+                {
+                    Vector3 sp = camera.ProjectToScreen(p3, viewport);
+                    if (sp.Z < minVZ) minVZ = sp.Z;
+                    if (sp.Z > maxVZ) maxVZ = sp.Z;
+                    boundaryScreen.Add(new PointF(sp.X, sp.Y));
+                }
+
+                if (maxVZ - minVZ < 3.0f && boundaryScreen.Count >= 4)
+                {
+                    if (StrokeProcessor.Distance(boundaryScreen[0], boundaryScreen[boundaryScreen.Count - 1]) > 1.0f)
+                        boundaryScreen.Add(boundaryScreen[0]);
+
+                    string labelPref = mesh.SourcePresetKey switch
+                    {
+                        "TeddySilhouette" => "2D: Gấu Teddy",
+                        "Cherry" => "2D: Quả Cherry",
+                        "Snake" => "2D: Con Rắn",
+                        _ => "2D từ Khối 3D"
+                    };
+
+                    var exactStroke = CreateClosed2DStrokeFromLoop(
+                        boundaryScreen,
+                        mesh.BaseColor,
+                        presetKey: mesh.SourcePresetKey,
+                        labelPrefix: labelPref);
+                    Strokes.Add(exactStroke);
+                    SelectedStroke = exactStroke;
+                    created.Add(exactStroke);
+                    return created;
+                }
+            }
+
+            // 4. Trường hợp tổng quát (đã xoay 3D sang góc mới, đã Đùn/Khoét, Cắt Zíc-zắc/Cong/Sóng, Uốn 3D hoặc nhập .OBJ):
+            //     Chiếu toàn bộ lưới tam giác lên mặt phẳng ảnh 2D & trích xuất các đường viền bao ngoài khép kín (Silhouette).
+            var silhouetteLoops = ExtractProjectedSilhouetteLoops(mesh, camera, viewport);
+            foreach (var loop in silhouetteLoops)
+            {
+                if (loop.Count < 4) continue;
+                var silStroke = CreateClosed2DStrokeFromLoop(
+                    loop,
+                    mesh.BaseColor,
+                    presetKey: null,
+                    labelPrefix: "2D từ Khối 3D");
+                Strokes.Add(silStroke);
+                SelectedStroke = silStroke;
+                created.Add(silStroke);
+            }
+
+            return created;
+        }
+
+        private SketchStroke2D CreateClosed2DStrokeFromLoop(
+            List<PointF> closedLoopPoints,
+            Color baseColor,
+            string? presetKey,
+            string labelPrefix)
+        {
+            var openCheck = new List<PointF>(closedLoopPoints);
+            if (openCheck.Count > 3 && StrokeProcessor.Distance(openCheck[0], openCheck[openCheck.Count - 1]) < 2.0f)
+            {
+                openCheck.RemoveAt(openCheck.Count - 1);
+            }
+            bool selfIntersects = openCheck.Count >= 4 && StrokeProcessor.IsSelfIntersecting(openCheck, true);
+
+            Color outlineColor = Color.FromArgb(
+                Math.Clamp((int)(baseColor.R * 0.82f), 20, 235),
+                Math.Clamp((int)(baseColor.G * 0.78f), 20, 235),
+                Math.Clamp((int)(baseColor.B * 0.82f), 20, 235));
+
+            var stroke = new SketchStroke2D
+            {
+                Points = closedLoopPoints,
+                StrokeColor = outlineColor,
+                StrokeWidth = 2.8f,
+                IsClosed = true,
+                IsSelfIntersecting = selfIntersects,
+                CutPattern = TeddyCutPattern.Freehand,
+                PresetKey = presetKey,
+                PresetColor = baseColor,
+                Label = $"{labelPrefix} #{_nextStrokeSeq}"
+            };
+            _nextStrokeSeq++;
+            return stroke;
+        }
+
+        private static void ComputeMeshWorldBounds(TeddyMesh mesh, out Vector3 min, out Vector3 max)
+        {
+            float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue;
+            float maxX = float.MinValue, maxY = float.MinValue, maxZ = float.MinValue;
+            foreach (var v in mesh.Vertices)
+            {
+                if (v.X < minX) minX = v.X;
+                if (v.Y < minY) minY = v.Y;
+                if (v.Z < minZ) minZ = v.Z;
+                if (v.X > maxX) maxX = v.X;
+                if (v.Y > maxY) maxY = v.Y;
+                if (v.Z > maxZ) maxZ = v.Z;
+            }
+            min = new Vector3(minX, minY, minZ);
+            max = new Vector3(maxX, maxY, maxZ);
+        }
+
+        private static List<List<PointF>> ExtractProjectedSilhouetteLoops(
+            TeddyMesh mesh,
+            VirtualTrackballCamera camera,
+            Size viewport)
+        {
+            var results = new List<List<PointF>>();
+            int vCount = mesh.Vertices.Count;
+            if (vCount < 3 || mesh.Triangles.Count == 0)
+                return results;
+
+            PointF[] screenVerts = new PointF[vCount];
+            float minX = float.MaxValue, minY = float.MaxValue;
+            float maxX = float.MinValue, maxY = float.MinValue;
+
+            for (int i = 0; i < vCount; i++)
+            {
+                Vector3 sp = camera.ProjectToScreen(mesh.Vertices[i], viewport);
+                screenVerts[i] = new PointF(sp.X, sp.Y);
+                if (sp.X < minX) minX = sp.X;
+                if (sp.Y < minY) minY = sp.Y;
+                if (sp.X > maxX) maxX = sp.X;
+                if (sp.Y > maxY) maxY = sp.Y;
+            }
+
+            float spanW = MathF.Max(4f, maxX - minX);
+            float spanH = MathF.Max(4f, maxY - minY);
+            float maxSpan = MathF.Max(spanW, spanH);
+            float cellSize = Math.Clamp(maxSpan / 320f, 1.25f, 3.0f);
+
+            const int pad = 4;
+            int gw = Math.Max(12, (int)MathF.Ceiling(spanW / cellSize) + pad * 2);
+            int gh = Math.Max(12, (int)MathF.Ceiling(spanH / cellSize) + pad * 2);
+            float originX = minX - pad * cellSize;
+            float originY = minY - pad * cellSize;
+
+            bool[] mask = new bool[gw * gh];
+
+            // 1. Điền hợp (Boolean Union) tất cả tam giác chiếu lên lưới con
+            foreach (var tri in mesh.Triangles)
+            {
+                if (tri.V0 < 0 || tri.V0 >= vCount ||
+                    tri.V1 < 0 || tri.V1 >= vCount ||
+                    tri.V2 < 0 || tri.V2 >= vCount)
+                    continue;
+
+                float x0 = (screenVerts[tri.V0].X - originX) / cellSize;
+                float y0 = (screenVerts[tri.V0].Y - originY) / cellSize;
+                float x1 = (screenVerts[tri.V1].X - originX) / cellSize;
+                float y1 = (screenVerts[tri.V1].Y - originY) / cellSize;
+                float x2 = (screenVerts[tri.V2].X - originX) / cellSize;
+                float y2 = (screenVerts[tri.V2].Y - originY) / cellSize;
+
+                float area2 = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+                if (MathF.Abs(area2) < 1e-3f)
+                    continue;
+
+                if (area2 < 0f)
+                {
+                    (x1, x2) = (x2, x1);
+                    (y1, y2) = (y2, y1);
+                }
+
+                float tMinX = MathF.Min(x0, MathF.Min(x1, x2));
+                float tMaxX = MathF.Max(x0, MathF.Max(x1, x2));
+                float tMinY = MathF.Min(y0, MathF.Min(y1, y2));
+                float tMaxY = MathF.Max(y0, MathF.Max(y1, y2));
+
+                int ix0 = Math.Clamp((int)MathF.Floor(tMinX), 1, gw - 2);
+                int ix1 = Math.Clamp((int)MathF.Ceiling(tMaxX), 1, gw - 2);
+                int iy0 = Math.Clamp((int)MathF.Floor(tMinY), 1, gh - 2);
+                int iy1 = Math.Clamp((int)MathF.Ceiling(tMaxY), 1, gh - 2);
+
+                float dx01 = x1 - x0, dy01 = y1 - y0;
+                float dx12 = x2 - x1, dy12 = y2 - y1;
+                float dx20 = x0 - x2, dy20 = y0 - y2;
+
+                float tol01 = -0.08f * MathF.Sqrt(dx01 * dx01 + dy01 * dy01);
+                float tol12 = -0.08f * MathF.Sqrt(dx12 * dx12 + dy12 * dy12);
+                float tol20 = -0.08f * MathF.Sqrt(dx20 * dx20 + dy20 * dy20);
+
+                for (int iy = iy0; iy <= iy1; iy++)
+                {
+                    float py = iy + 0.5f;
+                    int rowOffset = iy * gw;
+                    for (int ix = ix0; ix <= ix1; ix++)
+                    {
+                        if (mask[rowOffset + ix]) continue;
+                        float px = ix + 0.5f;
+
+                        float e01 = dx01 * (py - y0) - dy01 * (px - x0);
+                        if (e01 < tol01) continue;
+                        float e12 = dx12 * (py - y1) - dy12 * (px - x1);
+                        if (e12 < tol12) continue;
+                        float e20 = dx20 * (py - y2) - dy20 * (px - x2);
+                        if (e20 < tol20) continue;
+
+                        mask[rowOffset + ix] = true;
+                    }
+                }
+            }
+
+            // 2. Khử khe hở vi mô 1 ô giữa các cạnh tam giác giáp ranh
+            bool[] cleaned = (bool[])mask.Clone();
+            for (int iy = 1; iy < gh - 1; iy++)
+            {
+                int row = iy * gw;
+                for (int ix = 1; ix < gw - 1; ix++)
+                {
+                    if (mask[row + ix]) continue;
+                    int n = (mask[row - gw + ix] ? 1 : 0)
+                          + (mask[row + gw + ix] ? 1 : 0)
+                          + (mask[row + ix - 1] ? 1 : 0)
+                          + (mask[row + ix + 1] ? 1 : 0);
+                    if (n >= 3) cleaned[row + ix] = true;
+                }
+            }
+            mask = cleaned;
+
+            // 3. Sinh các cạnh biên có hướng (Directed Boundary Half-Edges):
+            //    Dir 0: +X (Phải), Dir 1: +Y (Xuống), Dir 2: -X (Trái), Dir 3: -Y (Lên)
+            int vStride = gw + 1;
+            var outEdgesByVertex = new Dictionary<int, List<(int To, int Dir, int EdgeId)>>();
+            var allEdges = new List<(int From, int To, int Dir)>();
+
+            void AddBoundaryEdge(int fx, int fy, int tx, int ty, int dir)
+            {
+                int fromId = fy * vStride + fx;
+                int toId = ty * vStride + tx;
+                int edgeId = allEdges.Count;
+                allEdges.Add((fromId, toId, dir));
+                if (!outEdgesByVertex.TryGetValue(fromId, out var list))
+                {
+                    list = new List<(int To, int Dir, int EdgeId)>(2);
+                    outEdgesByVertex[fromId] = list;
+                }
+                list.Add((toId, dir, edgeId));
+            }
+
+            for (int cy = 1; cy < gh - 1; cy++)
+            {
+                int row = cy * gw;
+                for (int cx = 1; cx < gw - 1; cx++)
+                {
+                    if (!mask[row + cx]) continue;
+
+                    if (!mask[row - gw + cx]) AddBoundaryEdge(cx, cy, cx + 1, cy, 0);         // Cạnh trên -> sang Phải
+                    if (!mask[row + cx + 1])  AddBoundaryEdge(cx + 1, cy, cx + 1, cy + 1, 1); // Cạnh phải -> đi Xuống
+                    if (!mask[row + gw + cx]) AddBoundaryEdge(cx + 1, cy + 1, cx, cy + 1, 2); // Cạnh dưới -> sang Trái
+                    if (!mask[row + cx - 1])  AddBoundaryEdge(cx, cy + 1, cx, cy, 3);         // Cạnh trái -> đi Lên
+                }
+            }
+
+            if (allEdges.Count < 4)
+                return results;
+
+            // 4. Lần theo các chu trình biên khép kín (ưu tiên rẽ phải tại đỉnh yên ngựa để không tự cắt hình số 8)
+            bool[] usedEdge = new bool[allEdges.Count];
+            var candidateOuterLoops = new List<(List<PointF> Loop, float AreaPx)>();
+
+            for (int startEdge = 0; startEdge < allEdges.Count; startEdge++)
+            {
+                if (usedEdge[startEdge]) continue;
+
+                var gridRing = new List<PointF>(128);
+                int currEdge = startEdge;
+                int guard = 0;
+
+                while (!usedEdge[currEdge] && guard++ <= allEdges.Count + 4)
+                {
+                    usedEdge[currEdge] = true;
+                    var (fromV, toV, dir) = allEdges[currEdge];
+                    int gx = fromV % vStride;
+                    int gy = fromV / vStride;
+                    gridRing.Add(new PointF(originX + gx * cellSize, originY + gy * cellSize));
+
+                    if (!outEdgesByVertex.TryGetValue(toV, out var nextCandidates))
+                        break;
+
+                    int chosenEdge = -1;
+                    int[] dirPriority = new int[] { (dir + 1) % 4, dir, (dir + 3) % 4, (dir + 2) % 4 };
+                    foreach (int prefDir in dirPriority)
+                    {
+                        for (int k = 0; k < nextCandidates.Count; k++)
+                        {
+                            var cand = nextCandidates[k];
+                            if (!usedEdge[cand.EdgeId] && cand.Dir == prefDir)
+                            {
+                                chosenEdge = cand.EdgeId;
+                                break;
+                            }
+                        }
+                        if (chosenEdge >= 0) break;
+                    }
+
+                    if (chosenEdge < 0)
+                        break;
+                    currEdge = chosenEdge;
+                }
+
+                if (gridRing.Count < 4)
+                    continue;
+
+                float signedArea = ComputeSignedAreaScreen(gridRing);
+                // Trong hệ trục màn hình (X phải, Y xuống), biên bao ngoài có signedArea > 0 (lỗ thủng bên trong có signedArea < 0)
+                if (signedArea <= 12f)
+                    continue;
+
+                var smoothed = SmoothClosedLoopTaubin(gridRing, iterations: 4, lambda: 0.46f, mu: -0.48f);
+                var resampled = StrokeProcessor.ResampleUniform(smoothed, 6.0f, closeLoop: true);
+                if (resampled.Count < 4)
+                    resampled = smoothed;
+
+                // Đảm bảo vòng 2D tuyệt đối không tự cắt để có thể [Tạo Khối 3D] ngược lại ngay lập tức
+                for (int relax = 0; relax < 4 && StrokeProcessor.IsSelfIntersecting(resampled, true); relax++)
+                {
+                    resampled = RelaxClosedLoopLaplacian(resampled, 0.35f);
+                }
+
+                if (resampled.Count >= 4)
+                {
+                    var finalPts = new List<PointF>(resampled.Count + 1);
+                    finalPts.AddRange(resampled);
+                    if (StrokeProcessor.Distance(finalPts[0], finalPts[finalPts.Count - 1]) > 0.5f)
+                        finalPts.Add(finalPts[0]);
+                    candidateOuterLoops.Add((finalPts, signedArea));
+                }
+            }
+
+            if (candidateOuterLoops.Count == 0)
+                return results;
+
+            candidateOuterLoops.Sort((a, b) => b.AreaPx.CompareTo(a.AreaPx));
+            float maxArea = candidateOuterLoops[0].AreaPx;
+            foreach (var item in candidateOuterLoops)
+            {
+                if (item.AreaPx >= 95f || item.AreaPx >= maxArea * 0.25f)
+                {
+                    results.Add(item.Loop);
+                }
+            }
+
+            return results;
+        }
+
+        private static float ComputeSignedAreaScreen(IReadOnlyList<PointF> ring)
+        {
+            int n = ring.Count;
+            if (n < 3) return 0f;
+            float sum = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                PointF a = ring[i];
+                PointF b = ring[(i + 1) % n];
+                sum += (a.X * b.Y - b.X * a.Y);
+            }
+            return sum * 0.5f;
+        }
+
+        private static List<PointF> SmoothClosedLoopTaubin(IReadOnlyList<PointF> ring, int iterations, float lambda, float mu)
+        {
+            int n = ring.Count;
+            if (n < 4) return new List<PointF>(ring);
+
+            PointF[] curr = new PointF[n];
+            PointF[] next = new PointF[n];
+            for (int i = 0; i < n; i++) curr[i] = ring[i];
+
+            void Step(float factor)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    PointF prev = curr[(i + n - 1) % n];
+                    PointF self = curr[i];
+                    PointF succ = curr[(i + 1) % n];
+                    float avgX = (prev.X + succ.X) * 0.5f;
+                    float avgY = (prev.Y + succ.Y) * 0.5f;
+                    next[i] = new PointF(
+                        self.X + factor * (avgX - self.X),
+                        self.Y + factor * (avgY - self.Y));
+                }
+                (curr, next) = (next, curr);
+            }
+
+            for (int iter = 0; iter < iterations; iter++)
+            {
+                Step(lambda);
+                Step(mu);
+            }
+
+            return new List<PointF>(curr);
+        }
+
+        private static List<PointF> RelaxClosedLoopLaplacian(IReadOnlyList<PointF> ring, float factor)
+        {
+            int n = ring.Count;
+            if (n < 4) return new List<PointF>(ring);
+            var outList = new List<PointF>(n);
+            for (int i = 0; i < n; i++)
+            {
+                PointF prev = ring[(i + n - 1) % n];
+                PointF self = ring[i];
+                PointF succ = ring[(i + 1) % n];
+                float avgX = (prev.X + succ.X) * 0.5f;
+                float avgY = (prev.Y + succ.Y) * 0.5f;
+                outList.Add(new PointF(
+                    self.X + factor * (avgX - self.X),
+                    self.Y + factor * (avgY - self.Y)));
+            }
+            return outList;
         }
 
         private static void ComputeBounds(IReadOnlyList<PointF> pts, out float minX, out float minY, out float maxX, out float maxY)
@@ -417,8 +931,8 @@ namespace PaintLike.Teddy
                     ? Color.FromArgb(225, 29, 72)
                     : stroke.StrokeColor;
 
-                // Nếu là hình mẫu 2D kín (chưa dựng 3D): Tô phủ trong suốt rất nhẹ để dễ nhận diện là hình vẽ 2D
-                if (!isCut && stroke.IsClosed && !string.IsNullOrEmpty(stroke.PresetKey) && stroke.Points.Count >= 3)
+                // Nếu là hình 2D kín có màu gốc (hình mẫu hoặc chuyển từ Khối 3D về 2D): Tô phủ trong suốt rất nhẹ để dễ nhận diện là hình vẽ 2D
+                if (!isCut && stroke.IsClosed && (stroke.PresetColor.HasValue || !string.IsNullOrEmpty(stroke.PresetKey)) && stroke.Points.Count >= 3)
                 {
                     Color tintBase = stroke.PresetColor ?? stroke.StrokeColor;
                     using (SolidBrush fill2D = new SolidBrush(Color.FromArgb(28, tintBase)))

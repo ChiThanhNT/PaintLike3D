@@ -52,7 +52,8 @@ namespace PaintLike
         CutChevronV,
         Scissors,
         SplitMesh,
-        Axes3D
+        Axes3D,
+        Convert3DTo2D
     }
 
     public enum ButtonVariant
@@ -65,10 +66,10 @@ namespace PaintLike
         Ghost
     }
 
-    /// <summary>
+   
     /// Centralized Design System Tokens & Vector UI Renderer (ui-ux-pro-max & design-system)
     /// Phiên bản Bright Studio Light — Sáng sủa, tinh gọn, hạn chế tối đa màu đen/tối trên thanh công cụ.
-    /// </summary>
+
     public static class UITheme
     {
         // =========================================================
@@ -869,6 +870,31 @@ namespace PaintLike
                             g.DrawLine(pz, zTip.X + 2.8f, zTip.Y, zTip.X, zTip.Y);
                         }
                         g.FillEllipse(brush, originPt.X - 1.6f, originPt.Y - 1.6f, 3.2f, 3.2f);
+                        break;
+
+                    case IconType.Convert3DTo2D:
+                        // Mặt 3D nét đứt phía trên ép phẳng xuống mặt phẳng nét 2D bên dưới
+                        using (Pen dashTop = new Pen(color, 1.25f) { DashPattern = new float[] { 2f, 1.6f } })
+                        {
+                            PointF[] topWire = new PointF[]
+                            {
+                                new PointF(cx, y + 1f),
+                                new PointF(x + w - 1.5f, y + h * 0.24f),
+                                new PointF(cx, y + h * 0.44f),
+                                new PointF(x + 1.5f, y + h * 0.24f)
+                            };
+                            g.DrawPolygon(dashTop, topWire);
+                        }
+                        g.DrawLine(pen, cx, y + h * 0.44f, cx, y + h * 0.72f);
+                        g.DrawLine(pen, cx - 2.4f, y + h * 0.59f, cx, y + h * 0.72f);
+                        g.DrawLine(pen, cx + 2.4f, y + h * 0.59f, cx, y + h * 0.72f);
+                        PointF[] flat2D = new PointF[]
+                        {
+                            new PointF(x + 1.5f, y + h * 0.76f),
+                            new PointF(cx, y + h - 1f),
+                            new PointF(x + w - 1.5f, y + h * 0.76f)
+                        };
+                        g.DrawLines(pen, flat2D);
                         break;
                 }
             }

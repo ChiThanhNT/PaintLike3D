@@ -10,14 +10,14 @@ using System.Windows.Forms;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+
     /// [TV3-06A & TV3-06B] Cửa sổ Không Gian Dựng Hình 3D Độc Lập (Teddy 3D Studio - ACM SIGGRAPH '99)
     /// Áp dụng kiến trúc 2 giai đoạn tường minh:
     /// - GIAI ĐOẠN 1 (Chỉ Vẽ 2D): Kéo Chuột Trái để phác thảo nét 2D vào lớp TeddySketch2DLayer (Chuột Phải xoay 3D, Con lăn Zoom).
     /// - GIAI ĐOẠN 2 (Click Nút Chạy 3D): Chỉ khi người dùng bấm vào các nút thuật toán 3D
     ///   (Tạo Khối 3D, Dán Nét / Tô Vùng, Đặt Vòng Đế, Đùn / Khoét 3D, Cắt Khối 3D, Mượt Bezier 3D, Uốn 3D)
     ///   thì thuật toán tương ứng mới được thực thi trên khối 3D.
-    /// </summary>
+
     public class TeddyStudioDialog : Form
     {
         private class StudioHistoryState
@@ -93,13 +93,8 @@ namespace PaintLike.Teddy
 
         // UI Controls
         private Panel _panelTopRibbon = null!;
-        private Panel _floatingRightClickToolbar = null!;
-        private Panel _contextToolbarHeader = null!;
-        private Button _btnPinContextToolbar = null!;
-        private Button _btnCloseContextToolbar = null!;
-        private bool _isContextToolbarPinned = false;
-        private bool _isDraggingContextToolbar = false;
-        private Point _contextToolbarDragOffset = Point.Empty;
+        private Panel _panelActionBar = null!;
+        private Panel _panelAlgoStepBar = null!;
         private Panel _viewportPanel = null!;
         private Panel _panelStatusBar = null!;
         private Label _lblModeBadge = null!;
@@ -138,8 +133,9 @@ namespace PaintLike.Teddy
         private Button _btnExportObj = null!;
         private Button _btnExportPng = null!;
 
-        // 7 Nút Click-to-Apply Thuật Toán 3D (Stage B)
+        // Các nút Click-to-Apply Thuật Toán 3D & Chuyển đổi 2 chiều 2D <-> 3D (Stage B)
         private Button _btnApplyInflate3D = null!;
+        private Button _btnConvert3DTo2D = null!;
         private Button _btnApplyPaint3D = null!;
         private Button _btnApplyFillColor3D = null!;
         private Button _btnApplyBaseRing3D = null!;
@@ -168,7 +164,7 @@ namespace PaintLike.Teddy
             Update2DToolSelection();
             UpdateCutPatternToolbarState();
             UpdateDeleteButtonState();
-            UpdateStatus("Kéo Chuột Trái vẽ nét 2D | Click Chuột Phải mở Thanh Công Cụ Mẫu, Thuật Toán & Di Chuyển 3D | Giữ kéo Chuột Phải xoay 3D!");
+            UpdateStatus("Chế độ Phác thảo 2D: Kéo Chuột Trái vẽ nét 2D (Chuột Phải xoay 3D), sau đó bấm nút thuật toán 3D trên thanh công cụ để tạo/biến đổi khối!");
         }
 
         private void InitializeStudioLayout()
@@ -401,171 +397,137 @@ namespace PaintLike.Teddy
             _btnExportPng.Click += BtnExportPng_Click;
 
             // =========================================================================
-            // 1B. THANH CÔNG CỤ NỔI CHUỘT PHẢI: GỘP MẪU HÌNH + THUẬT TOÁN & DI CHUYỂN 3D + BƯỚC (0–7)
+            // 1B. THANH NÚT THỰC THI THUẬT TOÁN 3D (STAGE 2: CLICK TO APPLY 3D)
             // =========================================================================
-            _floatingRightClickToolbar = new Panel
+            _panelActionBar = new Panel
             {
-                Size = new Size(466, 294),
-                Location = new Point(24, 24),
-                BackColor = UITheme.BgRibbonGroup,
-                Visible = false
+                Dock = DockStyle.Top,
+                Height = 40,
+                BackColor = Color.FromArgb(245, 248, 255)
             };
             typeof(Panel).InvokeMember("DoubleBuffered",
                 System.Reflection.BindingFlags.SetProperty | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
-                null, _floatingRightClickToolbar, new object[] { true });
-            _floatingRightClickToolbar.Paint += FloatingRightClickToolbar_Paint;
-
-            _contextToolbarHeader = new Panel
+                null, _panelActionBar, new object[] { true });
+            _panelActionBar.Paint += (s, e) =>
             {
-                Dock = DockStyle.Top,
-                Height = 30,
-                BackColor = UITheme.BgPanelHeader,
-                Cursor = Cursors.SizeAll
-            };
-            _contextToolbarHeader.Paint += (s, e) =>
-            {
-                using Pen headerBottom = new Pen(UITheme.BorderDefault, 1f);
-                e.Graphics.DrawLine(headerBottom, 0, _contextToolbarHeader.Height - 1, _contextToolbarHeader.Width, _contextToolbarHeader.Height - 1);
-                using Pen outerTop = new Pen(UITheme.BorderFocus, 1.5f);
-                e.Graphics.DrawLine(outerTop, 0, 0, _contextToolbarHeader.Width, 0);
-                e.Graphics.DrawLine(outerTop, 0, 0, 0, _contextToolbarHeader.Height);
-                e.Graphics.DrawLine(outerTop, _contextToolbarHeader.Width - 1, 0, _contextToolbarHeader.Width - 1, _contextToolbarHeader.Height);
+                using Pen bottomLine = new Pen(UITheme.BorderDefault, 1f);
+                e.Graphics.DrawLine(bottomLine, 0, _panelActionBar.Height - 1, _panelActionBar.Width, _panelActionBar.Height - 1);
             };
 
-            Label lblPopupTitle = new Label
+            Label lblRun3D = new Label
             {
                 AutoSize = true,
-                Location = new Point(10, 7),
-                Font = UITheme.FontSmallBold,
+                Location = new Point(10, 12),
+                Font = UITheme.FontGroupHeader,
                 ForeColor = UITheme.AccentPrimary,
-                BackColor = Color.Transparent,
-                Cursor = Cursors.SizeAll,
-                Text = "⚡ MẪU HÌNH, THUẬT TOÁN & DI CHUYỂN 3D"
+                Text = "THUẬT TOÁN 3D:"
             };
-            _contextToolbarHeader.Controls.Add(lblPopupTitle);
+            _panelActionBar.Controls.Add(lblRun3D);
 
-            void AttachHeaderDrag(Control ctrl)
-            {
-                ctrl.MouseDown += (s, e) =>
-                {
-                    if (e.Button == MouseButtons.Left)
-                    {
-                        _isDraggingContextToolbar = true;
-                        Point screenPt = ctrl.PointToScreen(e.Location);
-                        Point inToolbar = _floatingRightClickToolbar.PointToClient(screenPt);
-                        _contextToolbarDragOffset = inToolbar;
-                    }
-                };
-                ctrl.MouseMove += (s, e) =>
-                {
-                    if (_isDraggingContextToolbar && e.Button == MouseButtons.Left)
-                    {
-                        Point screenPt = ctrl.PointToScreen(e.Location);
-                        Point vpPt = _viewportPanel.PointToClient(screenPt);
-                        int nx = Math.Clamp(vpPt.X - _contextToolbarDragOffset.X, 4, Math.Max(4, _viewportPanel.ClientSize.Width - _floatingRightClickToolbar.Width - 4));
-                        int ny = Math.Clamp(vpPt.Y - _contextToolbarDragOffset.Y, 4, Math.Max(4, _viewportPanel.ClientSize.Height - _floatingRightClickToolbar.Height - 4));
-                        _floatingRightClickToolbar.Location = new Point(nx, ny);
-                    }
-                };
-                ctrl.MouseUp += (s, e) => { _isDraggingContextToolbar = false; };
-            }
-            AttachHeaderDrag(_contextToolbarHeader);
-            AttachHeaderDrag(lblPopupTitle);
+            _btnApplyInflate3D = CreateRibbonButton(_panelActionBar, new Rectangle(112, 6, 108, 28), IconType.Cube3D, "Tạo Khối 3D", ButtonVariant.Primary,
+                "Chuyển nét phác thảo 2D khép kín → Khối 3D (Mục 5.1: CDT + Pruning + Oval)");
+            _btnApplyInflate3D.Click += (s, e) => ApplyInflate3DFromSketch();
 
-            _btnPinContextToolbar = CreateRibbonButton(_contextToolbarHeader, new Rectangle(368, 3, 62, 24), IconType.Star, "Ghim", ButtonVariant.Default,
-                "Ghim giữ thanh công cụ luôn mở trên màn hình (không tự đóng sau khi chọn thuật toán)");
-            _btnPinContextToolbar.Click += (s, e) =>
-            {
-                _isContextToolbarPinned = !_isContextToolbarPinned;
-                UITheme.SetButtonSelected(_btnPinContextToolbar, _isContextToolbarPinned);
-                UpdateStatus(_isContextToolbarPinned
-                    ? "Đã GHIM Thanh Công Cụ 3D trên màn hình (kéo thanh tiêu đề để dời chỗ, bấm lại [Ghim] hoặc [✕] để tắt)."
-                    : "Đã bỏ ghim: Thanh công cụ sẽ tự đóng gọn sau khi thực thi thuật toán.");
-            };
+            _btnConvert3DTo2D = CreateRibbonButton(_panelActionBar, new Rectangle(224, 6, 92, 28), IconType.Convert3DTo2D, "3D → 2D", ButtonVariant.Accent,
+                "Chuyển khối 3D đang chọn về lại trạng thái hình vẽ phác thảo 2D (Phím D). Giữ Shift khi bấm (hoặc khi chưa chọn riêng khối nào) để chuyển TẤT CẢ khối 3D về 2D!");
+            _btnConvert3DTo2D.Click += (s, e) => ApplyConvert3DTo2D();
 
-            _btnCloseContextToolbar = CreateRibbonButton(_contextToolbarHeader, new Rectangle(433, 3, 26, 24), IconType.None, "✕", ButtonVariant.Default,
-                "Đóng thanh công cụ nổi (Esc)");
-            _btnCloseContextToolbar.Click += (s, e) => HideFloatingRightClickToolbar();
-
-            _floatingRightClickToolbar.Controls.Add(_contextToolbarHeader);
-
-            // --- Khu vực 1: MẪU BÀI BÁO & KHỐI CƠ BẢN (2D) ---
-            CreatePresetButton(new Rectangle(12, 52, 98, 28), "Gấu Teddy", "TeddySilhouette", Color.FromArgb(244, 162, 97),
-                "Triển khai hình vẽ 2D Gấu Teddy (Hình 1 & 2 bài báo), sau đó bấm [Tạo Khối 3D] ngay bên dưới!");
-            CreatePresetButton(new Rectangle(114, 52, 102, 28), "Quả Cherry", "Cherry", Color.FromArgb(239, 68, 68),
-                "Triển khai hình vẽ 2D Quả Cherry (Hình 5c), sau đó bấm [Tạo Khối 3D] ngay bên dưới!");
-            CreatePresetButton(new Rectangle(220, 52, 90, 28), "Con Rắn", "Snake", Color.FromArgb(34, 197, 94),
-                "Triển khai hình vẽ 2D Con Rắn (Hình 5a), sau đó bấm [Tạo Khối 3D] ngay bên dưới!");
-
-            Button btnPopupSphere = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(314, 52, 68, 28), IconType.Circle, "Cầu 2D", ButtonVariant.Default,
-                "Triển khai hình tròn 2D (Khối Cầu), bấm [Tạo Khối 3D] để dựng thành Khối Cầu 3D");
-            btnPopupSphere.Click += (s, e) => DeployPresetAs2DSketch("Sphere", Color.FromArgb(244, 162, 97), "Khối Cầu");
-
-            Button btnPopupCube = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(386, 52, 68, 28), IconType.Rectangle, "Hộp 2D", ButtonVariant.Default,
-                "Triển khai hình vuông 2D (Khối Hộp), bấm [Tạo Khối 3D] để dựng thành Khối Hộp 3D");
-            btnPopupCube.Click += (s, e) => DeployPresetAs2DSketch("Cube", Color.FromArgb(99, 179, 237), "Khối Hộp");
-
-            // --- Khu vực 2: THUẬT TOÁN & DI CHUYỂN 3D (Lưới 3×3) ---
-            _btnApplyInflate3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(12, 108, 144, 28), IconType.Cube3D, "Tạo Khối 3D", ButtonVariant.Primary,
-                "Lấy nét phác thảo 2D khép kín trong bộ đệm → Thổi phồng thành khối 3D (Mục 5.1: CDT + Pruning + Oval)");
-            _btnApplyInflate3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyInflate3DFromSketch(); };
-
-            _btnApplyPaint3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(161, 108, 144, 28), IconType.Rename, "Dán Nét 3D", ButtonVariant.Default,
+            _btnApplyPaint3D = CreateRibbonButton(_panelActionBar, new Rectangle(320, 6, 102, 28), IconType.Rename, "Dán Nét 3D", ButtonVariant.Default,
                 "Chiếu nét 2D bám sát từng cạnh tam giác bề mặt 3D & chặn nếp gấp khuất (TV2-06); vẽ gạch zíc-zắc để xóa nét mặt trước; Shift+Click để tạo Gờ Sắc 3D (TV2-10)");
-            _btnApplyPaint3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplySurfacePaintFromSketch(); };
+            _btnApplyPaint3D.Click += (s, e) => ApplySurfacePaintFromSketch();
 
-            _btnApplyFillColor3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(310, 108, 144, 28), IconType.ColorPalette, "Tô Vùng 3D", ButtonVariant.Default,
+            _btnApplyFillColor3D = CreateRibbonButton(_panelActionBar, new Rectangle(426, 6, 100, 28), IconType.ColorPalette, "Tô Vùng 3D", ButtonVariant.Default,
                 "Tô màu các mặt tam giác bên trong Vòng chọn đỏ (hoặc nét khoanh 2D khép kín) bằng Màu bút (Phím F)");
-            _btnApplyFillColor3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyFillRegionFromSketch(); };
+            _btnApplyFillColor3D.Click += (s, e) => ApplyFillRegionFromSketch();
 
-            _btnApplyBaseRing3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(12, 140, 144, 28), IconType.Circle, "Đặt Vòng Đế", ButtonVariant.Default,
+            _btnApplyBaseRing3D = CreateRibbonButton(_panelActionBar, new Rectangle(530, 6, 108, 28), IconType.Circle, "Đặt Vòng Đế", ButtonVariant.Default,
                 "Lấy nét 2D khép kín trên mặt khối → Chiếu thành Vòng Đế đỏ (ActiveBaseRing) để chuẩn bị Đùn/Khoét/Làm mượt");
-            _btnApplyBaseRing3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplySetBaseRingFromSketch(); };
+            _btnApplyBaseRing3D.Click += (s, e) => ApplySetBaseRingFromSketch();
 
-            _btnApplyExtrude3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(161, 140, 144, 28), IconType.Arrows, "Đùn / Khoét 3D", ButtonVariant.Accent,
+            _btnApplyExtrude3D = CreateRibbonButton(_panelActionBar, new Rectangle(642, 6, 118, 28), IconType.Arrows, "Đùn / Khoét 3D", ButtonVariant.Accent,
                 "Từ Vòng Đế đỏ + nét vòm 2D → Đùn liền khối RMF (hoặc Khoét lõm 2 con trỏ - TV2-07). Giữ Shift khi bấm để Đùn thành khối rời!");
-            _btnApplyExtrude3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyExtrudeOrCavityFromSketch(); };
+            _btnApplyExtrude3D.Click += (s, e) => ApplyExtrudeOrCavityFromSketch();
 
-            _btnApplyCut3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(310, 140, 144, 28), IconType.Scissors, "Cắt Khối 3D", ButtonVariant.Danger,
+            _btnApplyCut3D = CreateRibbonButton(_panelActionBar, new Rectangle(764, 6, 104, 28), IconType.Scissors, "Cắt Khối 3D", ButtonVariant.Danger,
                 "Dùng đường cắt 2D trong bộ đệm (tự động nhận diện Cắt Xuyên hoặc Cắn Cục Bộ Hình 8) & đóng nắp Steiner-CDT (TV2-08)");
-            _btnApplyCut3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyCut3DFromSketch(); };
+            _btnApplyCut3D.Click += (s, e) => ApplyCut3DFromSketch();
 
-            _btnApplyBezierSmooth3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(12, 172, 144, 28), IconType.Filter, "Mượt Bezier 3D", ButtonVariant.Default,
+            _btnApplyBezierSmooth3D = CreateRibbonButton(_panelActionBar, new Rectangle(872, 6, 120, 28), IconType.Filter, "Mượt Bezier 3D", ButtonVariant.Default,
                 "Xóa lỗ nhăn cũ & đắp lưới Steiner-CDT + vòm Cubic Bezier khớp tiếp tuyến mặt ngoài (TV2-09 Hình 10 & 21)");
-            _btnApplyBezierSmooth3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyBezierSmoothFromSketch(); };
+            _btnApplyBezierSmooth3D.Click += (s, e) => ApplyBezierSmoothFromSketch();
 
-            _btnApplyBend3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(161, 172, 144, 28), IconType.Bezier, "Uốn Khối 3D", ButtonVariant.Default,
+            _btnApplyBend3D = CreateRibbonButton(_panelActionBar, new Rectangle(996, 6, 104, 28), IconType.Bezier, "Uốn Khối 3D", ButtonVariant.Default,
                 "Hỗ trợ 1 nét (Auto-Spine Bend) hoặc 2 nét (Reference → Target) để uốn khối (TV2-10). Giữ Shift khi bấm để Xoắn 3D (Twist)!");
-            _btnApplyBend3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyBend3DFromSketch(); };
+            _btnApplyBend3D.Click += (s, e) => ApplyBend3DFromSketch();
 
-            _btnToolMove3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(310, 172, 144, 28), IconType.Arrows, "Di Chuyển 3D", ButtonVariant.Default,
+            _btnToolMove3D = CreateRibbonButton(_panelActionBar, new Rectangle(1104, 6, 116, 28), IconType.Arrows, "Di Chuyển 3D", ButtonVariant.Default,
                 "Bật chế độ Di chuyển Khối 3D sang vị trí khác (Phím M). Hoặc nắm kéo trực tiếp tâm O / mũi tên trục X, Y, Z trên khối!");
-            _btnToolMove3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ToggleMove3DMode(); };
+            _btnToolMove3D.Click += (s, e) => ToggleMove3DMode();
 
-            // --- Khu vực 3: MINH HỌA BƯỚC THUẬT TOÁN (0–7), TÁI LƯỚI & ĐO BENCHMARK ---
-            AddStepViewButton(new Rectangle(12, 228, 85, 25), "0. Khối 3D", TeddyAlgorithmStepView.Final3DModel,
+            // =========================================================================
+            // 1C. THANH MẪU BÀI BÁO & TRỰC QUAN HÓA TỪNG BƯỚC THUẬT TOÁN (HÌNH 13–15)
+            // =========================================================================
+            _panelAlgoStepBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 36,
+                BackColor = UITheme.BgPanelHeader
+            };
+            _panelAlgoStepBar.Paint += (s, e) =>
+            {
+                using Pen bottomLine = new Pen(UITheme.BorderDefault, 1f);
+                e.Graphics.DrawLine(bottomLine, 0, _panelAlgoStepBar.Height - 1, _panelAlgoStepBar.Width, _panelAlgoStepBar.Height - 1);
+            };
+
+            Label lblPresets = new Label
+            {
+                AutoSize = true,
+                Location = new Point(10, 10),
+                Font = UITheme.FontGroupHeader,
+                ForeColor = UITheme.AccentPrimary,
+                Text = "MẪU:"
+            };
+            _panelAlgoStepBar.Controls.Add(lblPresets);
+
+            CreatePresetButton(new Rectangle(52, 5, 82, 25), "Gấu Teddy", "TeddySilhouette", Color.FromArgb(244, 162, 97),
+                "Triển khai hình vẽ 2D Gấu Teddy (Hình 1 & 2 bài báo). Bấm [Tạo Khối 3D] để thổi phồng thành mô hình 3D!");
+            CreatePresetButton(new Rectangle(137, 5, 84, 25), "Quả Cherry", "Cherry", Color.FromArgb(239, 68, 68),
+                "Triển khai hình vẽ 2D Quả Cherry (Hình 5c). Bấm [Tạo Khối 3D] để dựng thành mô hình 3D!");
+            CreatePresetButton(new Rectangle(224, 5, 76, 25), "Con Rắn", "Snake", Color.FromArgb(34, 197, 94),
+                "Triển khai hình vẽ 2D Con Rắn (Hình 5a). Bấm [Tạo Khối 3D] để dựng thành mô hình 3D!");
+
+            Label lblSteps = new Label
+            {
+                AutoSize = true,
+                Location = new Point(308, 10),
+                Font = UITheme.FontGroupHeader,
+                ForeColor = UITheme.TextSecondary,
+                Text = "BƯỚC THUẬT TOÁN:"
+            };
+            _panelAlgoStepBar.Controls.Add(lblSteps);
+
+            AddStepViewButton(new Rectangle(426, 5, 80, 25), "0. Khối 3D", TeddyAlgorithmStepView.Final3DModel,
                 "Hiển thị mô hình 3D hoàn chỉnh sau khi khâu lưới và làm mịn (Phím 0)");
-            AddStepViewButton(new Rectangle(101, 228, 85, 25), "1. Đa giác", TeddyAlgorithmStepView.Step1_InitialPolygon2D,
+            AddStepViewButton(new Rectangle(509, 5, 84, 25), "1. Đa giác", TeddyAlgorithmStepView.Step1_InitialPolygon2D,
                 "Hình 13a: Đa giác phẳng 2D với các cạnh biên có độ dài đều nhau (Phím 1)");
-            AddStepViewButton(new Rectangle(190, 228, 85, 25), "2. CDT", TeddyAlgorithmStepView.Step2_CDT_T_S_J,
+            AddStepViewButton(new Rectangle(596, 5, 74, 25), "2. CDT", TeddyAlgorithmStepView.Step2_CDT_T_S_J,
                 "Hình 13b: Lưới CDT & Phân loại tam giác Terminal (T), Sleeve (S), Junction (J) (Phím 2)");
-            AddStepViewButton(new Rectangle(279, 228, 85, 25), "3. Trục thô", TeddyAlgorithmStepView.Step3_RawChordalAxis,
+            AddStepViewButton(new Rectangle(673, 5, 82, 25), "3. Trục thô", TeddyAlgorithmStepView.Step3_RawChordalAxis,
                 "Hình 13c: Trục Chordal Axis thô trước khi cắt tỉa nhánh phụ (Phím 3)");
-            AddStepViewButton(new Rectangle(368, 228, 86, 25), "4. Spine", TeddyAlgorithmStepView.Step4_PruningAndSpine,
+            AddStepViewButton(new Rectangle(758, 5, 76, 25), "4. Spine", TeddyAlgorithmStepView.Step4_PruningAndSpine,
                 "Hình 13e-f & Hình 14: Cắt tỉa nửa đường tròn (Pruning) và rút trích trục Spine (Phím 4)");
-
-            AddStepViewButton(new Rectangle(12, 257, 85, 25), "5. Oval 3D", TeddyAlgorithmStepView.Step5_QuarterOvalRibs3D,
+            AddStepViewButton(new Rectangle(837, 5, 82, 25), "5. Oval 3D", TeddyAlgorithmStepView.Step5_QuarterOvalRibs3D,
                 "Hình 15b-c: Nâng cao độ Z cho Spine & cung 1/4 elip sin/cos (Phím 5)");
-            AddStepViewButton(new Rectangle(101, 257, 85, 25), "6. Đùn 17-18", TeddyAlgorithmStepView.Step6_ExtrusionTwoPointer3D,
+            AddStepViewButton(new Rectangle(922, 5, 92, 25), "6. Đùn 17-18", TeddyAlgorithmStepView.Step6_ExtrusionTwoPointer3D,
                 "Hình 17–19: Mặt phẳng chiếu Ring-Normal, quét 2 con trỏ L↔R & lát cắt RMF (Phím 6)");
-            AddStepViewButton(new Rectangle(190, 257, 85, 25), "7. Bezier 21", TeddyAlgorithmStepView.Step7_BezierHoleSmoothing3D,
+            AddStepViewButton(new Rectangle(1017, 5, 92, 25), "7. Bezier 21", TeddyAlgorithmStepView.Step7_BezierHoleSmoothing3D,
                 "Hình 10 & 21: Xóa lỗ, lưới Steiner-CDT & vòm Cubic Bezier khớp tiếp tuyến (Phím 7)");
 
-            Button btnRemesh = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(279, 257, 85, 25), IconType.Filter, "Tái lưới", ButtonVariant.Default,
+            Button btnRemesh = CreateRibbonButton(_panelAlgoStepBar, new Rectangle(1114, 5, 82, 25), IconType.Filter, "Tái lưới", ButtonVariant.Default,
                 "Tái chia lưới đẳng hướng bảo toàn đa tạp 4 pha (Split / Link-Collapse / Valence Flip / Taubin - TV1-09)");
-            btnRemesh.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyIsotropicRemeshOnActiveMesh(); };
+            btnRemesh.Click += (s, e) => ApplyIsotropicRemeshOnActiveMesh();
 
-            Button btnBenchmark = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(368, 257, 86, 25), IconType.Star, "Đo [B]", ButtonVariant.Default,
+            Button btnBenchmark = CreateRibbonButton(_panelAlgoStepBar, new Rectangle(1199, 5, 72, 25), IconType.Star, "Đo [B]", ButtonVariant.Default,
                 "Bật/tắt Thẻ Benchmark Hình học 3D & Kiểm định Euler V-E+F=2 (Phím B - TV3-09)");
             btnBenchmark.Click += (s, e) => ToggleBenchmarkOverlay();
 
@@ -653,71 +615,12 @@ namespace PaintLike.Teddy
                 _viewportPanel.Invalidate();
             };
             this.MouseWheel += ViewportPanel_MouseWheel;
-            _viewportPanel.Controls.Add(_floatingRightClickToolbar);
 
             this.Controls.Add(_viewportPanel);
+            this.Controls.Add(_panelAlgoStepBar);
+            this.Controls.Add(_panelActionBar);
             this.Controls.Add(_panelTopRibbon);
             this.Controls.Add(_panelStatusBar);
-        }
-
-        private void FloatingRightClickToolbar_Paint(object? sender, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(UITheme.BgRibbonGroup);
-
-            TextRenderer.DrawText(g, "MẪU HÌNH 2D (TRIỂN KHAI PHÁC THẢO):", UITheme.FontGroupHeader,
-                new Point(12, 35), UITheme.TextSecondary);
-
-            using (Pen divPen = new Pen(UITheme.BorderSubtle, 1f))
-            {
-                g.DrawLine(divPen, 10, 86, _floatingRightClickToolbar.Width - 10, 86);
-                g.DrawLine(divPen, 10, 206, _floatingRightClickToolbar.Width - 10, 206);
-            }
-
-            TextRenderer.DrawText(g, "THUẬT TOÁN & DI CHUYỂN 3D (BẤM ĐỂ ÁP DỤNG):", UITheme.FontGroupHeader,
-                new Point(12, 91), UITheme.AccentPrimary);
-
-            TextRenderer.DrawText(g, "MINH HỌA BƯỚC THUẬT TOÁN (0–7) & KIỂM ĐỊNH:", UITheme.FontGroupHeader,
-                new Point(12, 211), UITheme.TextSecondary);
-
-            using (Pen borderPen = new Pen(UITheme.BorderFocus, 1.5f))
-            {
-                g.DrawRectangle(borderPen, 0, 0, _floatingRightClickToolbar.Width - 1, _floatingRightClickToolbar.Height - 1);
-            }
-        }
-
-        private void ShowFloatingRightClickToolbar(Point viewportPt)
-        {
-            if (_floatingRightClickToolbar == null) return;
-
-            int maxX = Math.Max(8, _viewportPanel.ClientSize.Width - _floatingRightClickToolbar.Width - 8);
-            int maxY = Math.Max(8, _viewportPanel.ClientSize.Height - _floatingRightClickToolbar.Height - 8);
-            int x = Math.Clamp(viewportPt.X + 10, 8, maxX);
-            int y = Math.Clamp(viewportPt.Y + 10, 8, maxY);
-
-            _floatingRightClickToolbar.Location = new Point(x, y);
-            _floatingRightClickToolbar.Visible = true;
-            _floatingRightClickToolbar.BringToFront();
-            UpdateStatus("Đã mở Thanh Công Cụ Chuột Phải: Chọn Mẫu 2D, Thuật Toán 3D hoặc Di Chuyển 3D (Bấm [Ghim] nếu muốn giữ cố định).");
-        }
-
-        private void HideFloatingRightClickToolbar()
-        {
-            if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.Visible)
-            {
-                _floatingRightClickToolbar.Visible = false;
-                _viewportPanel?.Invalidate();
-            }
-        }
-
-        private void DismissContextToolbarIfUnpinned()
-        {
-            if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.Visible && !_isContextToolbarPinned)
-            {
-                _floatingRightClickToolbar.Visible = false;
-                _viewportPanel?.Invalidate();
-            }
         }
 
         private static Button CreateRibbonButton(Panel parent, Rectangle bounds, IconType icon, string text, ButtonVariant variant, string tooltip, ToolTip? tt = null)
@@ -756,7 +659,7 @@ namespace PaintLike.Teddy
             Button btn = new Button { Bounds = bounds };
             UITheme.StyleButton(btn, IconType.Star, label, ButtonVariant.Default, false, _toolTip, tooltip);
             btn.Click += (s, e) => DeployPresetAs2DSketch(presetKey, presetColor, label);
-            _floatingRightClickToolbar.Controls.Add(btn);
+            _panelAlgoStepBar.Controls.Add(btn);
         }
 
         private void AddStepViewButton(Rectangle bounds, string label, TeddyAlgorithmStepView step, string tooltip)
@@ -764,7 +667,7 @@ namespace PaintLike.Teddy
             Button btn = new Button { Bounds = bounds };
             UITheme.StyleButton(btn, IconType.None, label, ButtonVariant.Default, false, _toolTip, tooltip);
             btn.Click += (s, e) => SetAlgorithmStepView(step);
-            _floatingRightClickToolbar.Controls.Add(btn);
+            _panelAlgoStepBar.Controls.Add(btn);
             _stepViewButtons[step] = btn;
         }
 
@@ -833,8 +736,6 @@ namespace PaintLike.Teddy
             }
             else if (e.Button == MouseButtons.Left)
             {
-                DismissContextToolbarIfUnpinned();
-
                 Quaternion? activeGizmoObjRot = null;
                 if (_show3DAxes &&
                     (_algorithmStepView == TeddyAlgorithmStepView.Final3DModel || _algorithmStepView == TeddyAlgorithmStepView.Step5_QuarterOvalRibs3D))
@@ -922,10 +823,6 @@ namespace PaintLike.Teddy
                 if (Math.Abs(e.X - _mouseDownPos.X) > 4 || Math.Abs(e.Y - _mouseDownPos.Y) > 4)
                 {
                     _hasMovedSignificantly = true;
-                    if (e.Button == MouseButtons.Right)
-                    {
-                        DismissContextToolbarIfUnpinned();
-                    }
                 }
             }
 
@@ -1020,10 +917,6 @@ namespace PaintLike.Teddy
             if (_isRotatingObject3D)
             {
                 FinishRotatingObject3D();
-                if (e.Button == MouseButtons.Right && !_hasMovedSignificantly)
-                {
-                    ShowFloatingRightClickToolbar(e.Location);
-                }
                 return;
             }
 
@@ -1032,11 +925,7 @@ namespace PaintLike.Teddy
                 _camera.StopInteraction();
                 _viewportPanel.Cursor = GetDefaultModeCursor();
 
-                if (e.Button == MouseButtons.Right && !_hasMovedSignificantly)
-                {
-                    ShowFloatingRightClickToolbar(e.Location);
-                }
-                else if (e.Button == MouseButtons.Left && !_hasMovedSignificantly)
+                if (e.Button == MouseButtons.Left && !_hasMovedSignificantly)
                 {
                     HandleViewportClick(e.Location);
                     _viewportPanel.Invalidate();
@@ -1095,19 +984,19 @@ namespace PaintLike.Teddy
 
                         if (added.IsSelfIntersecting)
                         {
-                            UpdateStatus($"⚠ {added.Label} bị TỰ CẮT NHAU! Hãy tẩy/xóa nét hoặc vẽ lại đường trơn trước khi tạo khối 3D.");
+                            UpdateStatus($"⚠ {added.Label} bị TỰ CẮT NHAU! Hãy tẩy/xóa nét hoặc vẽ lại đường trơn trước khi bấm [Tạo Khối 3D].");
                         }
                         else if (added.CutPattern != TeddyCutPattern.Freehand)
                         {
-                            UpdateStatus($"Đã ghi nhận {added.Label} vào bộ đệm 2D. Click Chuột Phải → chọn [Cắt Khối 3D] để thực thi phép cắt!");
+                            UpdateStatus($"Đã ghi nhận {added.Label} vào bộ đệm 2D. Bấm nút [Cắt Khối 3D] ở thanh dưới để thực thi phép cắt!");
                         }
                         else if (_sceneMeshes.Count == 0)
                         {
-                            UpdateStatus($"Đã lưu {added.Label} vào lớp phác thảo 2D. Click Chuột Phải → chọn [Tạo Khối 3D] để thổi phồng thành mô hình 3D!");
+                            UpdateStatus($"Đã lưu {added.Label} vào lớp phác thảo 2D. Bấm [Tạo Khối 3D] để thổi phồng thành mô hình 3D!");
                         }
                         else
                         {
-                            UpdateStatus($"Đã lưu {added.Label} vào lớp phác thảo 2D. Click Chuột Phải để mở thanh công cụ chọn thao tác 3D!");
+                            UpdateStatus($"Đã lưu {added.Label} vào lớp phác thảo 2D. Hãy chọn thao tác 3D: [Tạo Khối 3D], [Dán Nét 3D], [Đặt Vòng Đế], [Đùn / Khoét 3D], [Cắt Khối 3D] hoặc [Uốn Khối 3D].");
                         }
                     }
                     else
@@ -1164,10 +1053,10 @@ namespace PaintLike.Teddy
             return (_selectedMesh != null && !_selectedMesh.IsEmpty) ? _selectedMesh : sorted[0];
         }
 
-        /// <summary>
+    
         /// Nút 1: [Tạo Khối 3D] — Mục 5.1 & TV1-06 (Thổi phồng đồng loạt toàn bộ nét 2D hợp lệ:
         /// CDT + Oriented Semicircle Pruning + Topological Sewing + Quarter-Oval Elevation).
-        /// </summary>
+    
         private void ApplyInflate3DFromSketch()
         {
             var candidates = _sketchLayer.Strokes.Where(s => s.CutPattern == TeddyCutPattern.Freehand).ToList();
@@ -1193,6 +1082,7 @@ namespace PaintLike.Teddy
                 if (sk.PresetKey == "Sphere")
                 {
                     TeddyMesh sphere = CreateSphereMeshFrom2DStroke(sk.Points, vp, meshColor);
+                    sphere.SourcePresetKey = "Sphere";
                     _sceneMeshes.Add(sphere);
                     _selectedMesh = sphere;
                     _selectedSurfaceLine = null;
@@ -1205,6 +1095,8 @@ namespace PaintLike.Teddy
                 if (sk.PresetKey == "Cube")
                 {
                     TeddyMesh cube = CreateCubeMeshFrom2DStroke(sk.Points, vp, meshColor);
+                    cube.SourcePresetKey = "Cube";
+                    cube.HasUserRotated = false;
                     _sceneMeshes.Add(cube);
                     _selectedMesh = cube;
                     _selectedSurfaceLine = null;
@@ -1222,6 +1114,7 @@ namespace PaintLike.Teddy
                     out TeddyMesh? created,
                     out string msg) && created != null)
                 {
+                    created.SourcePresetKey = sk.PresetKey;
                     if (sk.PresetKey == "TeddySilhouette" || sk.PresetKey == "Cherry" || sk.PresetKey == "Snake")
                     {
                         ApplyPresetPaintingViewAligned(created, sk.PresetKey);
@@ -1267,6 +1160,95 @@ namespace PaintLike.Teddy
             {
                 RestoreFromUndoWithoutRedo();
                 UpdateStatus($"Không thể tạo khối 3D: {lastFailMsg}");
+            }
+        }
+
+        /// <summary>
+        /// Nút [3D → 2D] (Phím D): Chuyển trạng thái khối 3D đang chọn (hoặc toàn bộ khối 3D khi giữ Shift / chưa chọn riêng khối nào)
+        /// ngược về lại hình vẽ phác thảo 2D khép kín trên lớp TeddySketch2DLayer.
+        /// </summary>
+        private void ApplyConvert3DTo2D()
+        {
+            if (_sceneMeshes.Count == 0 || !HasVisibleMeshes())
+            {
+                if (_sketchLayer.HasStrokes)
+                    UpdateStatus("Các hình trên màn hình hiện đã ở trạng thái phác thảo 2D! Bấm [Tạo Khối 3D] nếu muốn dựng thành khối 3D.");
+                else
+                    UpdateStatus("Chưa có khối 3D nào để chuyển về trạng thái 2D!");
+                return;
+            }
+
+            var visibleMeshes = _sceneMeshes
+                .Where(m => !m.IsEmpty && !(m.IsCutOffPiece && _cutPieceVisibility == TeddyCutPieceVisibility.Hidden))
+                .ToList();
+
+            bool convertAll = Control.ModifierKeys.HasFlag(Keys.Shift) || _selectedMesh == null;
+            List<TeddyMesh> targetsToConvert;
+            if (!convertAll && _selectedMesh != null && visibleMeshes.Contains(_selectedMesh))
+            {
+                targetsToConvert = new List<TeddyMesh> { _selectedMesh };
+            }
+            else
+            {
+                targetsToConvert = visibleMeshes;
+            }
+
+            if (targetsToConvert.Count == 0)
+                return;
+
+            var sw = Stopwatch.StartNew();
+            PushUndoState();
+
+            int convertedMeshCount = 0;
+            int createdStrokeCount = 0;
+            var convertedGroupIds = new HashSet<Guid>();
+            Size vp = _viewportPanel.ClientSize;
+
+            foreach (var mesh in targetsToConvert)
+            {
+                var strokes2D = _sketchLayer.ConvertMeshTo2DSketchStrokes(mesh, _camera, vp);
+                if (strokes2D.Count > 0)
+                {
+                    convertedMeshCount++;
+                    createdStrokeCount += strokes2D.Count;
+                    if (!mesh.IsCutOffPiece)
+                        convertedGroupIds.Add(mesh.GroupId);
+                    _sceneMeshes.Remove(mesh);
+                }
+            }
+
+            if (convertedMeshCount > 0)
+            {
+                // Dọn sạch các mảnh cắt đang bị ẩn tạm (Hidden) thuộc cùng nhóm vật thể vừa chuyển về 2D
+                if (_cutPieceVisibility == TeddyCutPieceVisibility.Hidden && convertedGroupIds.Count > 0)
+                {
+                    _sceneMeshes.RemoveAll(m => m.IsCutOffPiece && convertedGroupIds.Contains(m.GroupId));
+                }
+
+                sw.Stop();
+                _lastAlgoExecutionMs = sw.Elapsed.TotalMilliseconds;
+                _lastAlgoName = "Convert 3D -> 2D";
+
+                _selectedMesh = null;
+                _selectedSurfaceLine = null;
+                _sketchToolMode = Sketch2DToolMode.DrawStroke;
+                _activeCutPattern = TeddyCutPattern.Freehand;
+                SetAlgorithmStepView(TeddyAlgorithmStepView.Final3DModel);
+                Update2DToolSelection();
+                UpdateCutPatternToolbarState();
+                SyncCameraPivotToActiveShape();
+                UpdateDeleteButtonState();
+
+                string summary = convertedMeshCount == 1
+                    ? $"Đã chuyển 1 khối 3D về trạng thái phác thảo 2D ({createdStrokeCount} nét kín — {_lastAlgoExecutionMs:F1} ms). Có thể sửa/tẩy 2D hoặc bấm [Tạo Khối 3D] để dựng lại!"
+                    : $"Đã chuyển đồng loạt {convertedMeshCount} khối 3D về trạng thái phác thảo 2D ({createdStrokeCount} nét kín — {_lastAlgoExecutionMs:F1} ms)!";
+                UpdateStatus(summary);
+                _viewportPanel.Invalidate();
+            }
+            else
+            {
+                RestoreFromUndoWithoutRedo();
+                UpdateStatus("Không thể chuyển khối 3D hiện tại về đường biên 2D.");
             }
         }
 
@@ -1354,9 +1336,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+    
         /// Nút 2: [Dán Nét 3D] — TV2-06 & Mục 5.2 (Bounded Ray-Plane Adjacency Splicing, Fold Check & Depth-Checked Scribble Erase).
-        /// </summary>
+    
         private void ApplySurfacePaintFromSketch()
         {
             if (_sceneMeshes.Count == 0)
@@ -1389,6 +1371,7 @@ namespace PaintLike.Teddy
             if (ok)
             {
                 sw.Stop();
+                if (createCrease) targetMesh.HasTopologyModified = true;
                 _lastAlgoExecutionMs = sw.Elapsed.TotalMilliseconds;
                 _lastAlgoName = createCrease ? "Crease 3D" : "Surface Paint";
                 ConsumeSketchStroke(sketch);
@@ -1403,9 +1386,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+    
         /// Nút 3: [Tô Vùng 3D] — Tô màu vùng mặt tam giác nằm trong Vòng Đế Đỏ hoặc nét 2D khép kín.
-        /// </summary>
+    
         private void ApplyFillRegionFromSketch()
         {
             if (_sceneMeshes.Count == 0)
@@ -1459,9 +1442,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+    
         /// Nút 4: [Đặt Vòng Đế] — Chiếu nét khoanh 2D khép kín lên bề mặt khối thành ActiveBaseRing màu đỏ.
-        /// </summary>
+    
         private void ApplySetBaseRingFromSketch()
         {
             if (_sceneMeshes.Count == 0)
@@ -1499,9 +1482,9 @@ namespace PaintLike.Teddy
             _viewportPanel.Invalidate();
         }
 
-        /// <summary>
+    
         /// Nút 5: [Đùn / Khoét 3D] — Mục 5.3 (Two-Pointer Sweep Extrusion / Cavity từ Vòng Đế Đỏ + Nét vòm 2D).
-        /// </summary>
+    
         private void ApplyExtrudeOrCavityFromSketch()
         {
             if (_sceneMeshes.Count == 0)
@@ -1532,10 +1515,12 @@ namespace PaintLike.Teddy
                             out TeddyMesh? extMesh, out string extMsg, sewToParent))
                         {
                             sw.Stop();
+                            candidate.HasTopologyModified = true;
                             _lastAlgoExecutionMs = sw.Elapsed.TotalMilliseconds;
                             _lastAlgoName = "Extrude / Cavity";
                             if (extMesh != null)
                             {
+                                extMesh.HasTopologyModified = true;
                                 _sceneMeshes.Add(extMesh);
                                 _selectedMesh = extMesh;
                             }
@@ -1584,10 +1569,12 @@ namespace PaintLike.Teddy
                 sewToParent))
             {
                 sw.Stop();
+                ringMesh.HasTopologyModified = true;
                 _lastAlgoExecutionMs = sw.Elapsed.TotalMilliseconds;
                 _lastAlgoName = "Extrude / Cavity";
                 if (extrudedMesh != null)
                 {
+                    extrudedMesh.HasTopologyModified = true;
                     _sceneMeshes.Add(extrudedMesh);
                     _selectedMesh = extrudedMesh;
                 }
@@ -1607,9 +1594,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+    
         /// Nút 6: [Cắt Khối 3D] — Mục 5.4 (Cắt ngang vật thể 3D theo nét 2D hoặc cắt nhanh theo mẫu đang chọn).
-        /// </summary>
+    
         private void ApplyCut3DFromSketch()
         {
             if (_sceneMeshes.Count == 0)
@@ -1684,8 +1671,13 @@ namespace PaintLike.Teddy
                     out string cutMsg))
                 {
                     successCount++;
+                    mesh.HasTopologyModified = true;
                     lastMsg = cutMsg;
-                    if (secondHalf != null) splitAdditions.Add(secondHalf);
+                    if (secondHalf != null)
+                    {
+                        secondHalf.HasTopologyModified = true;
+                        splitAdditions.Add(secondHalf);
+                    }
                 }
                 else if (string.IsNullOrEmpty(lastMsg))
                 {
@@ -1720,9 +1712,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+    
         /// Nút 7: [Mượt Bezier 3D] — Mục 5.5 (Làm mượt vùng Vòng Đế Đỏ hoặc nét khoanh 2D bằng nội suy Bezier / Taubin).
-        /// </summary>
+    
         private void ApplyBezierSmoothFromSketch()
         {
             if (_sceneMeshes.Count == 0)
@@ -1761,6 +1753,7 @@ namespace PaintLike.Teddy
                 if (TeddySmoothBendOp.TrySmoothRegionInBaseRing(ringMesh, out string smoothMsg))
                 {
                     sw.Stop();
+                    ringMesh.HasTopologyModified = true;
                     _lastAlgoExecutionMs = sw.Elapsed.TotalMilliseconds;
                     _lastAlgoName = "Bezier Smooth";
                     if (consumedSketch != null) ConsumeSketchStroke(consumedSketch);
@@ -1793,9 +1786,9 @@ namespace PaintLike.Teddy
             _viewportPanel.Invalidate();
         }
 
-        /// <summary>
+    
         /// Nút 8: [Uốn Khối 3D] — TV2-10 & Mục 4.7/8 (1 nét Auto-Spine Bend, 2 nét Reference → Target, hoặc Shift+Click để Xoắn 3D).
-        /// </summary>
+    
         private void ApplyBend3DFromSketch()
         {
             if (_sceneMeshes.Count == 0)
@@ -1829,6 +1822,7 @@ namespace PaintLike.Teddy
                     out string twistMsg))
                 {
                     sw.Stop();
+                    targetMesh.HasTopologyModified = true;
                     _lastAlgoExecutionMs = sw.Elapsed.TotalMilliseconds;
                     _lastAlgoName = "Twist 3D";
                     ConsumeSketchStroke(targetStroke);
@@ -1853,6 +1847,7 @@ namespace PaintLike.Teddy
                 out string bendMsg))
             {
                 sw.Stop();
+                targetMesh.HasTopologyModified = true;
                 _lastAlgoExecutionMs = sw.Elapsed.TotalMilliseconds;
                 _lastAlgoName = bendStrokes.Count == 1 ? "Auto-Spine Bend" : "Bend 3D";
                 foreach (var c in consumed) ConsumeSketchStroke(c);
@@ -2219,6 +2214,7 @@ namespace PaintLike.Teddy
                     foreach (var m in targetGroup)
                     {
                         m.SetLocalRotationAroundPivot(targetLocalRot, pivot);
+                        m.HasUserRotated = true;
                     }
                     SyncCameraPivotToActiveShape();
                     UpdateStatus($"Đã xoay độc lập hình đang chọn nhìn theo {desc} (hình khác đứng yên).");
@@ -2391,6 +2387,7 @@ namespace PaintLike.Teddy
                     foreach (var mesh in _rotatingTargetMeshes)
                     {
                         mesh.RotateAroundPivot(deltaWorldRot, _rotatingPivotWorld);
+                        mesh.HasUserRotated = true;
                     }
                     _viewportPanel.Invalidate();
                 }
@@ -2817,6 +2814,11 @@ namespace PaintLike.Teddy
                     return true;
                 }
             }
+            if (keyData == Keys.D || keyData == (Keys.Shift | Keys.D))
+            {
+                ApplyConvert3DTo2D();
+                return true;
+            }
             if (keyData == Keys.F)
             {
                 ApplyFillRegionFromSketch();
@@ -2842,22 +2844,8 @@ namespace PaintLike.Teddy
                 ResetActiveRotationAndCamera();
                 return true;
             }
-            if (keyData == Keys.Tab)
-            {
-                if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.Visible)
-                    HideFloatingRightClickToolbar();
-                else
-                    ShowFloatingRightClickToolbar(_isMouseInViewport ? _currentMousePos : new Point(40, 40));
-                return true;
-            }
             if (keyData == Keys.Escape)
             {
-                if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.Visible)
-                {
-                    HideFloatingRightClickToolbar();
-                    UpdateStatus("Đã đóng Thanh Công Cụ Chuột Phải.");
-                    return true;
-                }
                 if (_sketchToolMode == Sketch2DToolMode.EraseStroke || _sketchToolMode == Sketch2DToolMode.Move3DMesh)
                 {
                     _sketchToolMode = Sketch2DToolMode.DrawStroke;

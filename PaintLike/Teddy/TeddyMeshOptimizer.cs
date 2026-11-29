@@ -5,17 +5,17 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+    
     /// [TV1-05] Tối ưu hóa & Tinh chỉnh chất lượng lưới 3D (Mesh Refinement - Hoppe et al. 1993 [12], Mục 5.1)
     /// kèm bộ sinh nét vẽ mẫu chuẩn theo Hình 1 & Hình 5 của bài báo Teddy (SIGGRAPH '99).
-    /// </summary>
+   
     public static class TeddyMeshOptimizer
     {
-        /// <summary>
+        
         /// [TV1-05 & TV1-09 - Hoppe 1993 / Botsch-Kobbelt] Tối ưu hóa & Tinh chỉnh chất lượng lưới 3D:
         /// Kết hợp gộp cạnh ngắn AN TOÀN ĐA TẠP (kiểm tra Link Condition: |Lk(u) ∩ Lk(v)| == 2)
         /// để đảm bảo mọi lưới khép kín sau tối ưu luôn bảo toàn đặc trưng Euler V - E + F = 2.
-        /// </summary>
+       
         public static int RefineMesh(TeddyMesh mesh, float minEdgeLength = 2.8f, HashSet<int>? protectedVertices = null)
         {
             if (mesh == null || mesh.IsEmpty) return 0;
@@ -47,13 +47,13 @@ namespace PaintLike.Teddy
             return collapsedCount;
         }
 
-        /// <summary>
+        
         /// [TV1-09] Bộ Tái Chia Lưới Đẳng Hướng Bảo Toàn Đa Tạp 4 Pha (Isotropic Manifold Remesher):
         /// 1. Long-Edge Split (cạnh > 4/3 L_target)
         /// 2. Link-Condition Safe Short-Edge Collapse (cạnh < 4/5 L_target, giữ Link(u) ∩ Link(v) == {w1, w2})
         /// 3. Valence-6 Edge Flip (cân bằng bậc đỉnh tiến về 6)
         /// 4. Tangential Taubin Fairing (làm đều lưới trên mặt tiếp tuyến không hao hụt thể tích)
-        /// </summary>
+       
         public static int IsotropicManifoldRemesh(
             TeddyMesh mesh,
             float targetEdgeLength = 0f,
@@ -504,10 +504,10 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// Tạo các đường nét vẽ mẫu 2D chuẩn từ Hình 1 & Hình 5 của bài báo Teddy (SIGGRAPH '99)
         /// với biên mượt, tỷ lệ cân đối và không tự cắt để phồng 3D đẹp mắt.
-        /// </summary>
+       
         public static List<PointF> CreatePaperSampleStroke(string presetKey, Size viewport)
         {
             float cx = viewport.Width * 0.5f;
@@ -768,10 +768,10 @@ namespace PaintLike.Teddy
             outPts.AddRange(rightSide);
         }
 
-        /// <summary>
+        
         /// [Hình 2 trang 1 bài báo] Tự động tô màu đa vùng (Multi-region Face Painting) và nét vẽ 3D
         /// cho 3 mẫu chuẩn (Gấu Teddy, Quả Cherry, Con Rắn).
-        /// </summary>
+       
         public static void ApplyPaperPresetPainting(TeddyMesh mesh, string presetKey)
         {
             if (mesh == null || mesh.IsEmpty) return;

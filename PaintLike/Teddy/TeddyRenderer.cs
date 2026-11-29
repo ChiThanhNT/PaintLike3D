@@ -14,9 +14,9 @@ namespace PaintLike.Teddy
         WireframeSpine  // Khung dây tam giác + Hiển thị trục xương sống Chordal Axis (Spine)
     }
 
-    /// <summary>
+    
     /// Chế độ hiển thị Phần Bị Cắt Rời (Cut-Off Piece) để người dùng quan sát vị trí bị cắt.
-    /// </summary>
+  
     public enum TeddyCutPieceVisibility
     {
         Visible,            // Hiển thị rõ phần bị cắt (tách hé một khoảng khỏi thân chính)
@@ -24,9 +24,9 @@ namespace PaintLike.Teddy
         Hidden              // Ẩn hoàn toàn phần bị cắt để nhìn trực diện vào vị trí bị cắt
     }
 
-    /// <summary>
+    
     /// Chế độ hiển thị Thiết Diện Mặt Cắt (Cut Cross-Section Surface) tại vị trí bị cắt.
-    /// </summary>
+  
     public enum TeddyCutSurfaceViewMode
     {
         HighlightedCrossSection, // Tô nổi bật thiết diện mặt cắt + viền đỏ cam tại vị trí bị cắt
@@ -34,9 +34,9 @@ namespace PaintLike.Teddy
         SameAsBodyColor          // Mặt cắt đồng màu với vỏ ngoài vật thể
     }
 
-    /// <summary>
+    
     /// Góc nhìn nhanh theo trục tọa độ 3D khi bấm vào La bàn Trục 3D.
-    /// </summary>
+  
     public enum TeddyAxisSnapView
     {
         None,
@@ -49,9 +49,9 @@ namespace PaintLike.Teddy
         Isometric
     }
 
-    /// <summary>
+    
     /// Phần tay nắm của Hệ Trục Tọa Độ 3D Oxyz để kéo di chuyển khối 3D trên Viewport.
-    /// </summary>
+  
     public enum TeddyAxisDragHandle
     {
         None,
@@ -61,17 +61,17 @@ namespace PaintLike.Teddy
         AxisZ
     }
 
-    /// <summary>
+    
     /// [TV3-03 & TV3-07] Bộ kết xuất đồ họa 3D phần mềm tốc độ cao (Mục 1 & 6 bài báo Teddy).
     /// Tích hợp Software Z-Buffer khử nét Silhouette & nét vẽ bị che khuất (Hidden-Line Removal),
     /// tô bóng Pen-and-Ink NPR / Smooth Shaded và kết xuất ảnh PNG trong suốt.
-    /// </summary>
+  
     public static class TeddyRenderer
     {
-        /// <summary>
+        
         /// [TV3-07] Bộ đệm độ sâu phần mềm (Software Z-Buffer) dạng lưới thô 2x2 px dùng để khử nét khuất
         /// trong chế độ Pen-and-Ink NPR và vẽ nét bề mặt 3D (Mục 1 & 6).
-        /// </summary>
+      
         public sealed class SoftwareDepthBuffer
         {
             private readonly int _cellSize;
@@ -167,9 +167,9 @@ namespace PaintLike.Teddy
             public bool IsInteriorBackFace;
         }
 
-        /// <summary>
+        
         /// [TV3-07] Dựng Software Z-Buffer dùng chung cho toàn bộ các khối 3D hiển thị trong cảnh.
-        /// </summary>
+      
         public static SoftwareDepthBuffer BuildSceneDepthBuffer(
             Size viewport,
             IEnumerable<TeddyMesh> meshes,
@@ -406,9 +406,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// Kết xuất mô hình 3D hiện tại thành ảnh Bitmap có nền trong suốt (RGBA) để đưa thẳng vào một Layer 2D của PaintLike.
-        /// </summary>
+      
         public static Bitmap RenderTransparentSnapshot(
             int width,
             int height,
@@ -455,9 +455,9 @@ namespace PaintLike.Teddy
             return bmp;
         }
 
-        /// <summary>
+        
         /// Tạo tông màu phía trong hình khối / thiết diện mặt cắt SẪM MÀU HƠN bên ngoài.
-        /// </summary>
+      
         private static Color ComputeCrossSectionHighlightColor(Color bodyColor)
         {
             int r = Math.Clamp((int)(bodyColor.R * 0.56f), 0, 255);
@@ -516,10 +516,10 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// [Mục 1 - Real-time Pen-and-Ink Rendering] Phát hiện các cạnh biên nơi mặt trước giao với mặt sau
         /// và vẽ đường nét mực đậm tạo hiệu ứng phác họa 3D trực quan.
-        /// </summary>
+      
         private static void DrawPenAndInkSilhouettes(
             Graphics g,
             TeddyMesh mesh,
@@ -1163,9 +1163,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// [TV3-09] Vẽ thẻ thống kê Benchmark Hình học 3D & Kiểm định Euler ở góc trái dưới Viewport.
-        /// </summary>
+      
         public static void DrawBenchmarkOverlayCard(
             Graphics g,
             Size viewport,
@@ -1348,9 +1348,9 @@ namespace PaintLike.Teddy
             return MathF.Sqrt((p.X - qx) * (p.X - qx) + (p.Y - qy) * (p.Y - qy));
         }
 
-        /// <summary>
+        
         /// Kiểm tra xem con trỏ chuột có đang chạm vào Tâm O hoặc thân/mũi tên Trục X, Y, Z của hình 3D đang chọn để kéo di chuyển khối không.
-        /// </summary>
+      
         public static bool HitTestWorldAxesGizmo(
             Size viewport,
             VirtualTrackballCamera camera,
@@ -1413,9 +1413,9 @@ namespace PaintLike.Teddy
             return false;
         }
 
-        /// <summary>
+        
         /// Vẽ Hệ Trục Tọa Độ 3D Oxyz (X: Đỏ, Y: Xanh lá, Z: Xanh dương) bám theo tâm & hướng xoay riêng của hình vẽ / khối 3D.
-        /// </summary>
+      
         public static void DrawWorldCoordinateAxes3D(
             Graphics g,
             Size viewport,
@@ -1713,9 +1713,9 @@ namespace PaintLike.Teddy
             sortedAxes.Sort((a, b) => a.ViewDir.Z.CompareTo(b.ViewDir.Z));
         }
 
-        /// <summary>
+        
         /// Kiểm tra chuột có đang nằm trên La bàn Trục 3D (hoặc nút đầu trục X/Y/Z/ISO) ở góc trên phải hay không.
-        /// </summary>
+      
         public static bool HitTestCornerAxisGizmo(
             Size viewport,
             VirtualTrackballCamera camera,
@@ -1759,9 +1759,9 @@ namespace PaintLike.Teddy
             return true;
         }
 
-        /// <summary>
+        
         /// Vẽ La bàn Trục 3D Oxyz (Orientation Gizmo) ở góc trên phải Viewport để nhận biết và xoay nhanh hình/camera theo trục X/Y/Z.
-        /// </summary>
+      
         public static void DrawCornerAxisGizmo3D(
             Graphics g,
             Size viewport,

@@ -4,12 +4,12 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+
     /// [TV3-02] Điều khiển Camera 3D theo mô hình Virtual Trackball (Hultquist 1990 - Mục 3 bài báo Teddy).
     /// - Chuột phải kéo: Xoay tự do trên mặt cầu ảo bằng Quaternion.
     /// - Con lăn chuột: Thu phóng (Zoom).
     /// - Chuột giữa kéo: Dịch chuyển tâm nhìn (Pan).
-    /// </summary>
+
     public class VirtualTrackballCamera
     {
         public Quaternion Rotation { get; set; } = Quaternion.Identity;
@@ -98,9 +98,9 @@ namespace PaintLike.Teddy
             Zoom = Math.Clamp(Zoom * factor, 0.35f, 4.0f);
         }
 
-        /// <summary>
+    
         /// Ánh xạ điểm màn hình 2D lên mặt cầu ảo bán kính R = 0.85 * min(W, H)/2 (Hultquist Trackball).
-        /// </summary>
+    
         private static Vector3 MapToTrackballSphere(Point pt, Size viewport)
         {
             float cx = viewport.Width * 0.5f;
@@ -127,34 +127,34 @@ namespace PaintLike.Teddy
             return Vector3.Normalize(new Vector3(x, y, z));
         }
 
-        /// <summary>
+    
         /// Biến đổi một đỉnh 3D từ không gian vật thể (Model Space) sang không gian Camera (View Space) xoay quanh PivotWorld.
-        /// </summary>
+    
         public Vector3 WorldToView(Vector3 worldPos)
         {
             return Vector3.Transform(worldPos - PivotWorld, Rotation) + PivotView;
         }
 
-        /// <summary>
+    
         /// Biến đổi ngược một điểm từ không gian Camera (View Space) về không gian vật thể (Model Space).
-        /// </summary>
+    
         public Vector3 ViewToWorld(Vector3 viewPos)
         {
             Quaternion invRot = Quaternion.Conjugate(Rotation);
             return Vector3.Transform(viewPos - PivotView, invRot) + PivotWorld;
         }
 
-        /// <summary>
+    
         /// Biến đổi một vector pháp tuyến từ không gian vật thể sang không gian Camera.
-        /// </summary>
+    
         public Vector3 NormalToView(Vector3 normal)
         {
             return Vector3.Normalize(Vector3.Transform(normal, Rotation));
         }
 
-        /// <summary>
+    
         /// Chiếu một điểm 3D trong Model Space lên tọa độ màn hình 2D (Screen Space) kèm giá trị độ sâu Z.
-        /// </summary>
+    
         public Vector3 ProjectToScreen(Vector3 worldPos, Size viewport)
         {
             Vector3 viewPos = WorldToView(worldPos);
@@ -168,10 +168,10 @@ namespace PaintLike.Teddy
             return new Vector3(sx, sy, viewPos.Z);
         }
 
-        /// <summary>
+    
         /// Chuyển đổi một điểm màn hình 2D thành điểm trên mặt phẳng đi qua tâm xoay (Z_view = depth).
         /// Dùng khi khởi tạo vật thể 3D từ nét vẽ 2D hoặc chiếu nét đùn.
-        /// </summary>
+    
         public Vector3 ScreenToWorldPoint(PointF screenPt, Size viewport, float viewDepth = 0f)
         {
             float cx = viewport.Width * 0.5f + PanOffset.X;
@@ -182,10 +182,10 @@ namespace PaintLike.Teddy
             return ViewToWorld(new Vector3(vx, vy, viewDepth));
         }
 
-        /// <summary>
+    
         /// Tạo tia chiếu (RayOrigin, RayDirection) trong không gian Model Space từ tọa độ chuột trên màn hình.
         /// Dùng cho thuật toán Raycasting vẽ trên bề mặt (Mục 5.2) và Cắt khối (Mục 5.4).
-        /// </summary>
+    
         public (Vector3 Origin, Vector3 Direction) ScreenPointToRay(PointF screenPt, Size viewport)
         {
             Vector3 nearWorld = ScreenToWorldPoint(screenPt, viewport, 1500f);
@@ -194,9 +194,9 @@ namespace PaintLike.Teddy
             return (nearWorld, dir);
         }
 
-        /// <summary>
+    
         /// Hướng nhìn của Camera trong không gian vật thể (từ vật thể hướng ra mắt người nhìn: +Z trong View Space).
-        /// </summary>
+    
         public Vector3 GetCameraForwardInWorld()
         {
             Quaternion invRot = Quaternion.Conjugate(Rotation);

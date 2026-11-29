@@ -5,12 +5,12 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+    
     /// Phân loại tam giác trong thuật toán Chordal Axis (Mục 5.1 - Hình 13b):
     /// - Terminal (T): Có 2 cạnh thuộc biên ngoài (External), 1 cạnh trong (Internal).
     /// - Sleeve (S): Có 1 cạnh thuộc biên ngoài, 2 cạnh trong.
     /// - Junction (J): Không có cạnh nào thuộc biên ngoài (cả 3 đều là cạnh trong).
-    /// </summary>
+   
     public enum TriangleCategory
     {
         Junction = 0,
@@ -18,9 +18,9 @@ namespace PaintLike.Teddy
         Terminal = 2
     }
 
-    /// <summary>
+    
     /// Mặt tam giác 3D lưu chỉ số 3 đỉnh, pháp tuyến mặt và thông tin tam giác kề.
-    /// </summary>
+   
     public class TeddyTriangle
     {
         public int V0;
@@ -31,9 +31,9 @@ namespace PaintLike.Teddy
         public Color? CustomColor = null;
         public bool IsCutCap = false;
 
-        /// <summary>
+        
         /// Chỉ số 3 tam giác kề qua cạnh (V0-V1), (V1-V2), (V2-V0). Giá trị -1 nếu là cạnh biên hở.
-        /// </summary>
+       
         public int[] Neighbors = new int[] { -1, -1, -1 };
 
         public TeddyTriangle(int v0, int v1, int v2, TriangleCategory category = TriangleCategory.Junction, Color? customColor = null, bool isCutCap = false)
@@ -58,9 +58,9 @@ namespace PaintLike.Teddy
         }
     }
 
-    /// <summary>
+    
     /// Cạnh của lưới đa giác, dùng để tra cứu kề (Connectivity) và phát hiện đường viền Silhouette (Pen-and-Ink NPR).
-    /// </summary>
+   
     public struct TeddyEdge
     {
         public int A;
@@ -85,9 +85,9 @@ namespace PaintLike.Teddy
         }
     }
 
-    /// <summary>
+    
     /// Nét vẽ 3D bám trên bề mặt mô hình (Mục 4.3 & 5.2 - Surface Lines) hoặc vòng cơ sở đùn khối (Base Ring).
-    /// </summary>
+   
     public class TeddySurfaceLine
     {
         public List<Vector3> Points { get; set; } = new List<Vector3>();
@@ -109,10 +109,10 @@ namespace PaintLike.Teddy
         }
     }
 
-    /// <summary>
+    
     /// [TV1-01] Cấu trúc dữ liệu Lưới 3D trung tâm (Polygonal Mesh - Mục 5 bài báo Teddy SIGGRAPH '99).
     /// Dùng chung cho cả 3 thành viên: Tạo khối (TV1), Biến đổi 3D (TV2), và Kết xuất/Camera (TV3).
-    /// </summary>
+   
     public class TeddyMesh
     {
         public List<Vector3> Vertices { get; private set; } = new List<Vector3>();
@@ -143,6 +143,11 @@ namespace PaintLike.Teddy
         public Guid GroupId { get; set; } = Guid.NewGuid();
         public Quaternion LocalRotation { get; set; } = Quaternion.Identity;
 
+        // Metadata phục vụ chuyển đổi ngược từ trạng thái 3D về phác thảo 2D (3D -> 2D)
+        public string? SourcePresetKey { get; set; } = null;
+        public bool HasTopologyModified { get; set; } = false;
+        public bool HasUserRotated { get; set; } = false;
+
         // Màu sắc chủ đạo của mô hình
         public Color BaseColor { get; set; } = Color.FromArgb(244, 162, 97); // Warm clay / plush orange
 
@@ -160,6 +165,9 @@ namespace PaintLike.Teddy
             CutSectionRings.Clear();
             ActiveBaseRing = null;
             IsCutOffPiece = false;
+            SourcePresetKey = null;
+            HasTopologyModified = false;
+            HasUserRotated = false;
             DebugInfo = null;
         }
 
@@ -170,7 +178,10 @@ namespace PaintLike.Teddy
                 GroupId = this.GroupId,
                 LocalRotation = this.LocalRotation,
                 BaseColor = this.BaseColor,
-                IsCutOffPiece = this.IsCutOffPiece
+                IsCutOffPiece = this.IsCutOffPiece,
+                SourcePresetKey = this.SourcePresetKey,
+                HasTopologyModified = this.HasTopologyModified,
+                HasUserRotated = this.HasUserRotated
             };
             copy.Vertices.AddRange(this.Vertices);
             copy.VertexNormals.AddRange(this.VertexNormals);
@@ -190,9 +201,9 @@ namespace PaintLike.Teddy
             return copy;
         }
 
-        /// <summary>
+        
         /// Tính toán lại pháp tuyến mặt (FaceNormals) và pháp tuyến đỉnh (VertexNormals) mượt.
-        /// </summary>
+       
         public void RecalculateNormals()
         {
             VertexNormals.Clear();
@@ -239,9 +250,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// Xây dựng bảng tra cứu cạnh (Edges) và danh sách tam giác kề (Neighbors) cho toàn bộ lưới.
-        /// </summary>
+       
         public void BuildConnectivity()
         {
             Edges.Clear();
@@ -298,9 +309,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// Làm mịn lưới Taubin / Laplacian (không làm co rút thể tích mô hình - Mục 5.1 & 5.5).
-        /// </summary>
+       
         public void SmoothMesh(int iterations = 2, float lambda = 0.42f, float mu = -0.44f, HashSet<int>? lockedVertices = null)
         {
             if (Vertices.Count == 0 || Triangles.Count == 0) return;
@@ -365,9 +376,9 @@ namespace PaintLike.Teddy
             if (!list.Contains(v)) list.Add(v);
         }
 
-        /// <summary>
+        
         /// Tịnh tiến toàn bộ hình khối 3D (đỉnh, spine, nét bề mặt, đường cắt và dữ liệu minh họa) sang vị trí tọa độ mới.
-        /// </summary>
+       
         public void Translate(Vector3 deltaWorld)
         {
             if (deltaWorld.LengthSquared() < 1e-9f) return;
@@ -379,9 +390,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// Xoay độc lập hình khối 3D này quanh tâm pivotWorld và cập nhật hướng trục riêng LocalRotation.
-        /// </summary>
+       
         public void RotateAroundPivot(Quaternion deltaWorldRot, Vector3 pivotWorld)
         {
             Quaternion normDelta = Quaternion.Normalize(deltaWorldRot);
@@ -391,9 +402,9 @@ namespace PaintLike.Teddy
             RecalculateNormals();
         }
 
-        /// <summary>
+        
         /// Đưa hướng trục riêng LocalRotation của khối 3D về góc targetLocalRot quanh tâm pivotWorld.
-        /// </summary>
+       
         public void SetLocalRotationAroundPivot(Quaternion targetLocalRot, Vector3 pivotWorld)
         {
             Quaternion targetNorm = Quaternion.Normalize(targetLocalRot);
@@ -486,9 +497,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// [TV1-09] Báo cáo kiểm định cấu trúc đa tạp kín (Watertight Manifold) và đặc trưng Euler-Poincaré χ = V - E + F.
-        /// </summary>
+       
         public struct ManifoldValidationReport
         {
             public int VertexCount;
@@ -500,9 +511,9 @@ namespace PaintLike.Teddy
             public bool IsClosedWatertightManifold;
         }
 
-        /// <summary>
+        
         /// [TV1-09] Kiểm định tính đa tạp kín và công thức Euler-Poincaré (V - E + F = 2 cho lưới cầu đơn thông kín).
-        /// </summary>
+       
         public ManifoldValidationReport ValidateManifoldAndEuler()
         {
             var usedVerts = new HashSet<int>();
@@ -554,9 +565,9 @@ namespace PaintLike.Teddy
             };
         }
 
-        /// <summary>
+        
         /// [TV1-09 / TV3-09] Tính thống kê góc tam giác 3D (góc nhỏ nhất toàn lưới & trung bình góc nhỏ nhất từng tam giác).
-        /// </summary>
+       
         public void ComputeTriangleAngleStats(out float minAngleDegrees, out float avgMinAngleDegrees)
         {
             minAngleDegrees = 180f;
@@ -611,9 +622,9 @@ namespace PaintLike.Teddy
         // CÁC KHỐI CƠ BẢN DÙNG CHO GIAI ĐOẠN 1 (MỤC 4.2 BÀI BÁO: SPHERE & CUBE)
         // =========================================================================
 
-        /// <summary>
+        
         /// Tạo khối Cầu (Sphere) chuẩn với lưới tam giác đều (Mục 4.2).
-        /// </summary>
+       
         public static TeddyMesh CreateSphere(float radius = 140f, int slices = 28, int stacks = 18)
         {
             TeddyMesh mesh = new TeddyMesh
@@ -681,9 +692,9 @@ namespace PaintLike.Teddy
             return mesh;
         }
 
-        /// <summary>
+        
         /// Tạo khối Lập phương chia lưới mịn bo nhẹ (Subdivided Cube - Mục 4.2).
-        /// </summary>
+       
         public static TeddyMesh CreateCube(float halfSize = 110f, int subdivisions = 6)
         {
             TeddyMesh mesh = new TeddyMesh

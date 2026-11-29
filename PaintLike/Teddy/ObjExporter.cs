@@ -9,9 +9,9 @@ using System.Text;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+
     /// [TV3-04] Xuất và Nhập mô hình 3D theo định dạng chuẩn Wavefront .OBJ (Mục 6 bài báo Teddy SIGGRAPH '99).
-    /// </summary>
+ 
     public static class ObjExporter
     {
         public static void SaveToFile(TeddyMesh mesh, string filePath)

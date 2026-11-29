@@ -4,10 +4,10 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+    
     /// Các bước trực quan hóa thuật toán bài báo Teddy (Hình 13, 14, 15 - Mục 5.1).
     /// Giúp thuyết trình và kiểm thử trực quan từng bước biến đổi từ nét vẽ 2D sang lưới 3D.
-    /// </summary>
+   
     public enum TeddyAlgorithmStepView
     {
         Final3DModel = 0,           // Mô hình 3D hoàn chỉnh (Pen & Ink / Shaded / Wireframe)
@@ -20,9 +20,9 @@ namespace PaintLike.Teddy
         Step7_BezierHoleSmoothing3D = 7  // Hình 21: Xóa lỗ, lưới Steiner-CDT & vòm Cubic Bezier đa mặt phẳng
     }
 
-    /// <summary>
+    
     /// Lưu trữ dữ liệu trung gian của từng bước trong thuật toán Inflation (Mục 5.1 - Hình 13, 14, 15).
-    /// </summary>
+   
     public class TeddyAlgorithmDebugInfo
     {
         public Quaternion CreationViewRotation { get; set; } = Quaternion.Identity;

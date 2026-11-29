@@ -5,9 +5,9 @@ using System.Numerics;
 
 namespace PaintLike.Teddy
 {
-    /// <summary>
+    
     /// Các mẫu đường cắt ngang vật thể 3D (Thẳng, Zíc-zắc, Cong, Lượn sóng, Bậc thang, Chữ V, Cắt tự do).
-    /// </summary>
+  
     public enum TeddyCutPattern
     {
         Freehand,   // Cắt tự do theo nét vẽ tay
@@ -19,21 +19,21 @@ namespace PaintLike.Teddy
         ChevronV    // Đường cắt mũi nhọn chữ V
     }
 
-    /// <summary>
+    
     /// Chế độ xử lý vật thể sau khi cắt:
     /// - RemoveOneSide: Xóa bỏ 1 phía của đường cắt, bịt kín thiết diện và tạo viền đỏ để có thể đùn tiếp (chuẩn bài báo Teddy).
     /// - SplitIntoTwoMeshes: Tách đôi vật thể thành 2 khối 3D độc lập khớp nhau theo đúng biên dạng đường cắt.
-    /// </summary>
+  
     public enum TeddyCutActionMode
     {
         RemoveOneSide,
         SplitIntoTwoMeshes
     }
 
-    /// <summary>
+    
     /// Bộ sinh mẫu đường cắt 2D (Thẳng, Zíc-zắc, Cong, Lượn sóng, Bậc thang, Chữ V, Cắt tự do)
     /// dùng cho cả hiển thị Live Preview trên màn hình và giải thuật cắt mặt lưới 3D.
-    /// </summary>
+  
     public static class TeddyCutPatternGenerator
     {
         public static string GetPatternDisplayName(TeddyCutPattern pattern)
@@ -51,9 +51,9 @@ namespace PaintLike.Teddy
             };
         }
 
-        /// <summary>
+        
         /// Biến đổi nét kéo chuột thô (rawStroke) thành đa tuyến mẫu đường cắt (Patterned Cut Polyline).
-        /// </summary>
+      
         public static List<PointF> BuildPatternedCutPolyline(
             IReadOnlyList<PointF> rawStroke,
             TeddyCutPattern pattern,
@@ -275,10 +275,10 @@ namespace PaintLike.Teddy
             return result;
         }
 
-        /// <summary>
+        
         /// Tạo tự động một nét kéo ngang qua chính giữa tâm bao 2D của mô hình 3D hiện tại
         /// để người dùng có thể bấm nút "Cắt Ngang Ngay" và trải nghiệm ngay mẫu đường cắt.
-        /// </summary>
+      
         public static List<PointF> CreateQuickHorizontalCutStroke(
             TeddyMesh mesh,
             VirtualTrackballCamera camera,
@@ -362,25 +362,25 @@ namespace PaintLike.Teddy
         }
     }
 
-    /// <summary>
+    
     /// [TV2-03, TV2-04, TV2-07 & TV2-08] Thực hiện các phép Đùn khối (Extrusion - Mục 4.4 & 5.3 theo mặt phẳng Ring-Normal,
     /// khung RMF chống xoắn Hình 19 & tùy chọn Khâu liền khối Barequet–Sharir [1]),
     /// Khoét lõm (Digging a Cavity - Hình 7a-c), Cắt khối (Bounded Biting Cut Hình 8 & Nắp lưới Steiner-CDT Hình 20)
     /// và Đùn tiếp từ mặt cắt (Extrusion after Cutting - Hình 9).
-    /// </summary>
+  
     public static class TeddyExtrudeCutOp
     {
-        /// <summary>
+        
         /// Khi true (mặc định chuẩn bài báo Teddy): Đùn lồi sẽ mở miệng tại Vòng Đế Đỏ và khâu liền khối (Manifold Sewing)
         /// trực tiếp vào khối gốc, cho phép dùng [Mượt Bezier 3D] xóa ngấn chân đùn (Hình 10b).
-        /// </summary>
+      
         public static bool DefaultSewExtrusionToParent { get; set; } = true;
 
-        /// <summary>
+        
         /// [TV2-07 & Mục 5.3 - Hình 17, 18, 19] Thực hiện phép Đùn khối (Extrusion) hoặc Khoét lõm (Cavity)
         /// từ vòng chọn màu đỏ (ActiveBaseRing) dọc theo nét vẽ đùn 2D bằng mặt phẳng chiếu tối ưu chứa ringNormal,
         /// thuật toán quét 2 con trỏ (Two-Pointer Sweep) và khung vận chuyển song song RMF chống xoắn.
-        /// </summary>
+      
         public static bool TryExtrudeOrDigFromBaseRing(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawExtrudeStroke,
@@ -834,9 +834,9 @@ namespace PaintLike.Teddy
             }
         }
 
-        /// <summary>
+        
         /// Quá tải tương thích ngược cho phép gọi đùn khối không cần nhận tham số out TeddyMesh.
-        /// </summary>
+      
         public static bool TryExtrudeOrDigFromBaseRing(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawExtrudeStroke,
@@ -847,9 +847,9 @@ namespace PaintLike.Teddy
             return TryExtrudeOrDigFromBaseRing(mesh, rawExtrudeStroke, camera, viewport, out _, out statusMessage);
         }
 
-        /// <summary>
+        
         /// Thực hiện phép Cắt ngang vật thể 3D hoặc Tách đôi vật thể thành 2 khối theo mẫu đường cắt (Thẳng, Zíc-zắc, Cong, Lượn sóng, Bậc thang, Chữ V, Cắt tự do).
-        /// </summary>
+      
         public static bool TryCutOrSplitMeshWithPattern(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawCutStroke,
@@ -934,11 +934,11 @@ namespace PaintLike.Teddy
             return true;
         }
 
-        /// <summary>
+        
         /// [Mục 4.5 & 5.4 - Hình 8, 9, 20] Thực hiện phép Cắt khối (Cutting) từ chuỗi điểm 2D:
         /// Chia đôi vật thể theo mặt kẻ (Ruled Surface) tạo bởi vị trí Camera và đường cắt, xóa bỏ phần bên trái nét cắt,
         /// bịt kín thiết diện mặt cắt và tô đỏ viền cắt để có thể đùn tiếp (Extrusion after Cutting).
-        /// </summary>
+      
         public static bool TryCutMeshWithStroke(
             TeddyMesh mesh,
             IReadOnlyList<PointF> rawCutStroke,
@@ -1262,9 +1262,9 @@ namespace PaintLike.Teddy
             public float Scale;
         }
 
-        /// <summary>
+        
         /// [Mục 5.3 - Hình 18a] Thuật toán 2 con trỏ (Left & Right Pointers) tiến từ hai chân nét đùn lên đỉnh.
-        /// </summary>
+      
         private static List<SweepSlice> BuildTwoPointerSweepSlices(
             List<Vector3> stroke,
             Vector3 ringCenter,
@@ -1625,10 +1625,10 @@ namespace PaintLike.Teddy
             return res;
         }
 
-        /// <summary>
+        
         /// Mở rộng hai đầu của đường cắt theo hướng tổng thể và dựng đa giác khép kín đại diện cho nửa mặt phẳng bên Phải (Right Half-Plane).
         /// Giúp xét dấu khoảng cách (Trái < 0, Phải >= 0) chính xác tuyệt đối không bị lật dấu tại các đỉnh nhọn Zíc-zắc / Bậc thang.
-        /// </summary>
+      
         private static void BuildExtendedPolylineAndRightHalfPolygon(
             List<PointF> cutPolyScreen,
             out List<PointF> extendedPoly,
@@ -1673,10 +1673,10 @@ namespace PaintLike.Teddy
             rightHalfPolygon.Add(new Vector2(extStart.X + rightNormal.X * sideDepth, extStart.Y + rightNormal.Y * sideDepth));
         }
 
-        /// <summary>
+        
         /// Chia mịn cục bộ bảo toàn tính liên thông (Manifold Red-Green Midpoint Subdivision) cho các mặt tam giác nằm gần đường cắt.
         /// Giúp các mẫu đường cắt Zíc-zắc, Bậc thang, Lượn sóng, Chữ V, Đường cong có độ phân giải cạnh sắc nét trên mọi khối 3D.
-        /// </summary>
+      
         private static void SubdivideMeshAlongCutBand(
             TeddyMesh mesh,
             List<PointF> cutPolyScreen,
@@ -1824,9 +1824,9 @@ namespace PaintLike.Teddy
             return inRightHalf ? dist : -dist;
         }
 
-        /// <summary>
+        
         /// Nối toàn bộ các đoạn biên tại vết cắt thành danh sách các vòng thiết diện khép kín (Section Loops).
-        /// </summary>
+      
         private static List<List<int>> AssembleAllOrderedLoops(List<Vector3> vertices, List<(int A, int B)> segments)
         {
             var loops = new List<List<int>>();
@@ -1882,12 +1882,12 @@ namespace PaintLike.Teddy
             return loops;
         }
 
-        /// <summary>
+        
         /// Đóng nắp kín hoàn toàn vòng thiết diện mặt cắt (sectionLoop) bằng Lưới Dải Mặt Kẻ Trục Trung Tâm (Ruled Spine Strip Triangulation):
         /// - Tạo trục xương sống 3D (Ruled Center Spine) chạy dọc theo đúng biên dạng đường cắt 2D (Thẳng, Zíc-zắc, Cong, Lượn sóng, Bậc thang, Chữ V, Tự do)
         ///   tại độ sâu trung bình của mặt cắt.
         /// - Khâu toàn bộ các đỉnh biên của sectionLoop vào trục xương sống mặt cắt, đảm bảo lấp kín 100% phần diện tích mặt cắt không bao giờ bị hở trắng.
-        /// </summary>
+      
         private static void CapSectionLoopInRuledParameterSpace(
             TeddyMesh mesh,
             List<int> sectionLoop,
