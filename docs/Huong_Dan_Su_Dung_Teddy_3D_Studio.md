@@ -72,44 +72,31 @@ Tài liệu này tổng hợp đầy đủ cách sử dụng từng nút chức 
 
 ---
 
-## 3. Thanh Công Cụ Nổi Chuột Phải (Mẫu + Thuật Toán 3D + Di Chuyển)
+## 3. Menu Chuột Phải Phong Cách Windows 11 (Acrylic Flyout & Menu Con)
 
-> **Cách mở:** Click **Chuột Phải tại chỗ** lên vùng vẽ (hoặc nhấn phím **`Tab`**). Bấm **`[Ghim]`** trên thanh tiêu đề nếu muốn giữ cố định trên màn hình (có thể kéo thanh tiêu đề để dời chỗ).
+> **Cách mở:** Click **Chuột Phải tại chỗ** lên vùng vẽ (hoặc nhấn phím **`Tab`**). Bấm biểu tượng **Ghim** ở góc phải thanh biểu tượng trên cùng nếu muốn giữ menu cố định trên màn hình (kéo thanh trên cùng để dời chỗ).
 
-### 3.1. Khu Vực Mẫu Hình 2D
-- Gồm 8 mẫu: **`Gấu Teddy`**, **`Quả Cherry`**, **`Con Rắn`**, **`Khối Cầu`**, **`Khối Hộp`**, **`Tam Giác`**, **`Ngôi Sao`**, **`Hình Thang`**.
-- Khi bấm sẽ triển khai hình phác thảo 2D ra màn hình (tự động dời ngang gọn gàng nếu đã có hình trước đó) và **giữ bảng công cụ mở** để bạn bấm ngay **`[Tạo Khối 3D]`** bên dưới.
+### 3.1. Thanh Biểu Tượng Nhanh Trên Đỉnh (Top Command Bar chuẩn Windows 11)
+- Nằm ở hàng trên cùng của menu chuột phải, gồm các nút tác vụ nhanh một chạm:
+  - **`Hoàn tác` (`Ctrl+Z`)** • **`Làm lại` (`Ctrl+Y`)** • **`Di chuyển vật thể` (`F1`)** • **`Nhập tọa độ` (`T`)** • **`Khép kín nét 2D`** • **`Xóa` (`Delete`)** | **`Ghim menu`** • **`Đóng` (`✕`)**.
 
-### 3.2. Khu Vực Thuật Toán 3D, Chuyển 2D & Di Chuyển
+### 3.2. Danh Sách Lệnh Dọc & Menu Con Mở Sang Ngang (`›`)
 
-| Nút chức năng | Phím tắt / Tổ hợp | Đầu vào cần chuẩn bị & Kết quả thực thi |
+| Mục menu | Phím tắt / Phụ chú | Đầu vào cần chuẩn bị & Kết quả thực thi |
 |---|---|---|
-| **`Tạo Khối 3D`** | — | **Đầu vào:** 1 hoặc nhiều nét 2D tự do khép kín (hoặc mẫu 2D).<br>**Kết quả:** Dựng đồng loạt từng hình 2D thành các khối 3D độc lập có tâm xoay riêng. |
-| **`3D → 2D [D]`** | `D` *(hoặc `Shift + D`)* | **Đầu vào:** Khối 3D đang chọn (giữ `Shift` hoặc bỏ chọn để áp dụng cho **tất cả** khối 3D).<br>**Kết quả:** Chuyển khối 3D ngược về lại nét phác thảo 2D khép kín đúng vị trí & góc nhìn hiện tại để sửa/tẩy 2D hoặc dựng lại 3D. |
-| **`Dán Nét 3D`** | `Shift + Click`: Tạo gờ sắc | **Đầu vào:** Nét 2D vẽ đè lên mặt trước khối 3D.<br>**Kết quả:** Dán nét màu bám sát bề mặt khối 3D. Vẽ nét gạch zíc-zắc qua nét cũ rồi bấm để **xóa nét mặt trước**; giữ **`Shift`** khi bấm để ép lồi/lõm thành **Gờ Sắc 3D (Crease)**. |
+| **`Tạo Khối 3D`** | *Dựng khối* | **Đầu vào:** 1 hoặc nhiều nét 2D tự do khép kín (hoặc mẫu 2D).<br>**Kết quả:** Dựng đồng loạt từng hình 2D thành các khối 3D độc lập có tâm xoay riêng. |
+| **`Chuyển 3D → 2D`** | `D` *(hoặc `Shift + D`)* | **Đầu vào:** Khối 3D đang chọn (giữ `Shift` hoặc bỏ chọn để áp dụng cho **tất cả** khối 3D).<br>**Kết quả:** Chuyển khối 3D ngược về lại nét phác thảo 2D khép kín đúng vị trí & góc nhìn hiện tại. |
+| **`Mẫu hình 2D ›`** | *Rê chuột mở menu con* | Mở bảng chọn 8 mẫu phác thảo 2D: **`Gấu Teddy`**, **`Quả Cherry`**, **`Con Rắn`**, **`Khối Cầu`**, **`Khối Hộp`**, **`Tam Giác`**, **`Ngôi Sao`**, **`Hình Thang`** (triển khai ra màn hình và giữ menu chính sẵn sàng bấm **`Tạo Khối 3D`**). |
+| **`Dán Nét 3D`** | `Shift: Gờ` | **Đầu vào:** Nét 2D vẽ đè lên mặt trước khối 3D.<br>**Kết quả:** Dán nét màu bám sát bề mặt khối 3D. Vẽ gạch zíc-zắc qua nét cũ để xóa nét; giữ **`Shift`** khi bấm để khắc **Gờ Sắc 3D (Crease)**. |
 | **`Tô Vùng 3D`** | `F` | **Đầu vào:** Vòng Đế Đỏ hoặc 1 nét 2D khoanh kín trên mặt khối.<br>**Kết quả:** Tô các mặt tam giác nằm trong vùng khoanh bằng `Màu bút`. |
-| **`Đặt Vòng Đế`** | — | **Đầu vào:** 1 nét 2D khoanh kín trên bề mặt khối 3D.<br>**Kết quả:** Chiếu thành **Vòng Đế Đỏ (`ActiveBaseRing`)** làm chân đế cho bước Đùn/Khoét hoặc Làm mượt Bezier. |
-| **`Đùn / Khoét`** | `Shift + Click`: Đùn khối rời | **Đầu vào:** Đã có Vòng Đế Đỏ → xoay nghiêng khối bằng Chuột Phải → vẽ 1 nét vòm 2D xuất phát từ vòng đỏ (vẽ ra ngoài = **Đùn lồi**, vẽ lấn vào trong khối = **Khoét lõm**). *(Mẹo: Có thể vẽ liền 2 nét 2D: Nét 1 khoanh đế + Nét 2 vẽ vòm rồi bấm 1 lần)*. |
-| **`Cắt Khối 3D`** | — | **Đầu vào:** 1 đường cắt 2D (nếu chưa vẽ nét sẽ cắt ngang nhanh theo mẫu cắt đang chọn).<br>**Kết quả:** Cắt tách đôi khối hoặc **Cắn khuyết cục bộ (Biting)** nếu nét cắt chỉ ngoạm một phần biên, tự động đóng nắp thiết diện phẳng Steiner-CDT. |
-| **`Mượt Bezier`** | — | **Đầu vào:** Vòng Đế Đỏ hoặc 1 nét khoanh 2D qua vùng gồ ghề.<br>**Kết quả:** Xóa lưới nhăn bên trong vòng và đắp lại vòm mượt Cubic Bezier khớp tiếp tuyến mặt ngoài (nếu không khoanh vùng sẽ làm mịn Taubin toàn khối). |
-| **`Uốn Khối 3D`** | `Shift + Click`: Xoắn 3D | **Đầu vào:** Vẽ **1 nét cong 2D** (uốn tự động theo trục xương sống *Auto-Spine Bend*) hoặc **2 nét 2D** (Nét 1: trục gốc → Nét 2: dáng uốn mới). Giữ **`Shift`** khi bấm để **Xoắn khối 3D (Twist)** dọc theo nét vẽ. |
-| **`Di Chuyển [F1]`** | `F1` | Bật / tắt chế độ **Di chuyển vật thể**: dùng Chuột Trái kéo dời mượt cả **khối 3D** lẫn **hình phác thảo 2D** mà không lo vẽ nhầm nét mới. Nhấn lại `F1` để quay về Vẽ 2D. |
-| **`Nhập Tọa Độ [T]`** | `T` | Mở và đặt con trỏ vào bảng **Nhập thủ công trục tọa độ `O(X, Y, Z)` & Góc xoay**. |
-
-### 3.3. Khu Vực Minh Họa Bước Thuật Toán (`0–7`) & Kiểm Định
-
-| Nút / Phím tắt | Nội dung hiển thị trực quan |
-|---|---|
-| **`0. Khối 3D`** (`Phím 0`) | Quay về mô hình 3D hoàn chỉnh để tiếp tục thao tác. |
-| **`1. Đa giác`** (`Phím 1`) | Hình 13a: Đa giác biên 2D sau khi lấy mẫu độ dài cạnh đều nhau. |
-| **`2. CDT`** (`Phím 2`) | Hình 13b: Lưới Constrained Delaunay & phân loại tam giác `T` (Terminal), `S` (Sleeve), `J` (Junction). |
-| **`3. Trục thô`** (`Phím 3`) | Hình 13c: Trục Chordal Axis thô nối trung điểm các cạnh nội bộ trước khi cắt tỉa. |
-| **`4. Spine`** (`Phím 4`) | Hình 13d–f & 14: Vòng tròn kiểm tra cắt tỉa (Oriented Semicircle Pruning) và trục xương sống `Spine` chính thức. |
-| **`5. Oval 3D`** (`Phím 5`) | Hình 15a–c: Trục `Spine` nâng độ cao `±Z` và các cung sườn elip 1/4 (`Quarter-Oval Ribs`). |
-| **`6. Đùn 17-18`** (`Phím 6`) | Hình 17–19: Vòng đế, nét đùn, thang quét 2 con trỏ `L ↔ R` và các lát cắt khung không xoắn RMF (hiện sau khi Đùn). |
-| **`7. Bezier 21`** (`Phím 7`) | Hình 10 & 21: Biên lỗ đã xóa, lưới đáy Steiner-CDT và các cung vòm Cubic Bezier (hiện sau khi Mượt Bezier). |
-| **`Tái lưới`** | Tái chia lưới đẳng hướng bảo toàn đa tạp 4 pha (Split / Safe Link-Collapse / Valence-6 Flip / Taubin Fairing). |
-| **`Đo [B]`** (`Phím B`) | Bật / tắt thẻ thông số kiểm định đa tạp kín Euler `χ = V - E + F = 2`, góc tam giác nhỏ nhất và thời gian thực thi (ms). |
+| **`Đặt Vòng Đế`** | — | **Đầu vào:** 1 nét 2D khoanh kín trên bề mặt khối 3D.<br>**Kết quả:** Chiếu thành **Vòng Đế Đỏ (`ActiveBaseRing`)** làm chân đế cho Đùn/Khoét hoặc Làm mượt Bezier. |
+| **`Đùn / Khoét Khối 3D`** | `Shift: Rời` | **Đầu vào:** Đã có Vòng Đế Đỏ → xoay nghiêng khối → vẽ 1 nét vòm 2D xuất phát từ vòng đỏ (ra ngoài = **Đùn lồi**, lấn vào trong = **Khoét lõm**; giữ `Shift` để đùn thành khối rời). |
+| **`Cắt Khối 3D`** | — | **Đầu vào:** 1 đường cắt 2D (nếu chưa vẽ sẽ cắt ngang nhanh theo mẫu đang chọn).<br>**Kết quả:** Cắt tách đôi khối hoặc **Cắn khuyết cục bộ**, tự đóng nắp phẳng Steiner-CDT. |
+| **`Làm Mượt Bezier`** | — | **Đầu vào:** Vòng Đế Đỏ hoặc 1 nét khoanh 2D qua vùng nhăn.<br>**Kết quả:** Xóa lưới nhăn trong vòng và đắp vòm mượt Cubic Bezier khớp tiếp tuyến mặt ngoài. |
+| **`Uốn Khối 3D`** | `Shift: Xoắn` | **Đầu vào:** Vẽ **1 nét cong 2D** (uốn tự động theo Spine) hoặc **2 nét 2D** (trục gốc → dáng mới). Giữ **`Shift`** khi bấm để **Xoắn 3D (Twist)**. |
+| **`Di chuyển vật thể`** | `F1` | Bật / tắt chế độ dùng Chuột Trái kéo dời mượt cả **khối 3D** lẫn **hình phác thảo 2D** (có vạch chọn xanh Indigo kiểu Windows 11 khi đang bật). |
+| **`Nhập thủ công tọa độ`** | `T` | Mở / đóng bảng **Nhập thủ công trục tọa độ `O(X, Y, Z)` & Góc xoay**. |
+| **`Bước thuật toán & Kiểm định ›`** | *Rê chuột mở menu con* | Mở bảng chọn nhanh các bước **`0. Mô hình Khối 3D`** → **`7. Vòm mượt Cubic Bezier`** (Phím `0–7`), **`Tái chia lưới đẳng hướng`**, và **`Đo kiểm định Euler (χ = 2)`** (`B`). |
 
 ---
 

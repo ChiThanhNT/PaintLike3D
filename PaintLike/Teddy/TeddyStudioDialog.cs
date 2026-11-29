@@ -109,20 +109,18 @@ namespace PaintLike.Teddy
 
         // UI Controls
         private Panel _panelTopRibbon = null!;
-        private Panel _floatingRightClickToolbar = null!;
-        private Panel _contextToolbarHeader = null!;
-        private Button _btnPinContextToolbar = null!;
-        private Button _btnCloseContextToolbar = null!;
+        private Win11MenuFlyoutControl _floatingRightClickToolbar = null!;
+        private Win11MenuFlyoutControl _floatingSubMenu = null!;
+        private System.Windows.Forms.Timer _submenuSwitchTimer = null!;
+        private int _pendingSubmenuParentIdx = -1;
         private bool _isContextToolbarPinned = false;
-        private bool _isDraggingContextToolbar = false;
-        private Point _contextToolbarDragOffset = Point.Empty;
+        private Bitmap? _lastViewportFrame = null;
         private Panel _viewportPanel = null!;
         private Panel _panelStatusBar = null!;
         private Label _lblModeBadge = null!;
         private Label _lblStatusText = null!;
         private Label _lblMeshStats = null!;
         private ToolTip _toolTip = null!;
-        private readonly Dictionary<TeddyAlgorithmStepView, Button> _stepViewButtons = new Dictionary<TeddyAlgorithmStepView, Button>();
         private readonly Dictionary<TeddyCutPattern, Button> _cutPatternButtons = new Dictionary<TeddyCutPattern, Button>();
 
         // Nút Khởi tạo, Hình cơ bản & Quản lý Nháp 2D / Lịch sử
@@ -157,19 +155,6 @@ namespace PaintLike.Teddy
         private Button _btnExportObj = null!;
         private Button _btnExportPng = null!;
 
-        // Các nút Click-to-Apply Thuật Toán 3D & Chuyển đổi 2 chiều 2D <-> 3D (Stage B)
-        private Button _btnApplyInflate3D = null!;
-        private Button _btnConvert3DTo2D = null!;
-        private Button _btnApplyPaint3D = null!;
-        private Button _btnApplyFillColor3D = null!;
-        private Button _btnApplyBaseRing3D = null!;
-        private Button _btnApplyExtrude3D = null!;
-        private Button _btnApplyCut3D = null!;
-        private Button _btnApplyBezierSmooth3D = null!;
-        private Button _btnApplyBend3D = null!;
-        private Button _btnPopupMove3D = null!;
-        private Button _btnManualCoords = null!;
-
         // Bảng Nhập Thủ Công Tọa Độ Trục Oxyz & Góc Xoay
         private Panel _manualCoordPanel = null!;
         private Button _btnTargetShapeAndAxis = null!;
@@ -202,12 +187,23 @@ namespace PaintLike.Teddy
             };
             UpdateStyleButtonSelection();
             UITheme.SetButtonSelected(_btnToggle3DAxes, _show3DAxes);
-            UITheme.SetButtonSelected(_btnManualCoords, _manualCoordPanel.Visible);
             UpdateManualCoordTargetButtons();
             Update2DToolSelection();
             UpdateCutPatternToolbarState();
             UpdateDeleteButtonState();
-            UpdateStatus("Chế độ Phác thảo 2D: Kéo Chuột Trái vẽ nét 2D (Chuột Phải xoay 3D), hoặc nhập trực tiếp tọa độ O(X, Y, Z) & Góc xoay ở khung góc phải!");
+            UpdateStatus("Chế độ Phác thảo 2D: Kéo Chuột Trái vẽ nét 2D (Click Chuột Phải mở Menu phong cách Windows 11, Kéo Chuột Phải xoay 3D)!");
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _submenuSwitchTimer?.Dispose();
+                _lastViewportFrame?.Dispose();
+                _lastViewportFrame = null;
+                _toolTip?.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         private void InitializeStudioLayout()
@@ -452,188 +448,9 @@ namespace PaintLike.Teddy
             _btnExportPng.Click += BtnExportPng_Click;
 
             // =========================================================================
-            // 1B. THANH CÔNG CỤ NỔI KHI CLICK CHUỘT PHẢI (MẪU + THUẬT TOÁN + DI CHUYỂN)
+            // 1B. MENU CHUỘT PHẢI PHONG CÁCH WINDOWS 11 (ACRYLIC FLYOUT + CASCADING SUBMENU)
             // =========================================================================
-            _floatingRightClickToolbar = new Panel
-            {
-                Size = new Size(486, 314),
-                BackColor = UITheme.BgRibbonGroup,
-                Visible = false
-            };
-            typeof(Panel).InvokeMember("DoubleBuffered",
-                System.Reflection.BindingFlags.SetProperty | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
-                null, _floatingRightClickToolbar, new object[] { true });
-            _floatingRightClickToolbar.Paint += FloatingRightClickToolbar_Paint;
-
-            _contextToolbarHeader = new Panel
-            {
-                Bounds = new Rectangle(1, 1, 484, 30),
-                BackColor = UITheme.BgPanelHeader,
-                Cursor = Cursors.SizeAll
-            };
-            _contextToolbarHeader.Paint += (s, e) =>
-            {
-                using Pen bottomLine = new Pen(UITheme.BorderDefault, 1f);
-                e.Graphics.DrawLine(bottomLine, 0, _contextToolbarHeader.Height - 1, _contextToolbarHeader.Width, _contextToolbarHeader.Height - 1);
-            };
-
-            Label lblPopupTitle = new Label
-            {
-                AutoSize = true,
-                Location = new Point(10, 7),
-                Font = UITheme.FontSmallBold,
-                ForeColor = UITheme.TextPrimary,
-                BackColor = Color.Transparent,
-                Cursor = Cursors.SizeAll,
-                Text = "⚡ MẪU HÌNH, THUẬT TOÁN & DI CHUYỂN 3D"
-            };
-            _contextToolbarHeader.Controls.Add(lblPopupTitle);
-
-            void AttachHeaderDrag(Control ctrl)
-            {
-                ctrl.MouseDown += (s, e) =>
-                {
-                    if (e.Button == MouseButtons.Left)
-                    {
-                        _isDraggingContextToolbar = true;
-                        Point screenPt = ctrl.PointToScreen(e.Location);
-                        _contextToolbarDragOffset = new Point(
-                            screenPt.X - _floatingRightClickToolbar.Left,
-                            screenPt.Y - _floatingRightClickToolbar.Top);
-                    }
-                };
-                ctrl.MouseMove += (s, e) =>
-                {
-                    if (_isDraggingContextToolbar && e.Button == MouseButtons.Left)
-                    {
-                        Point screenPt = ctrl.PointToScreen(e.Location);
-                        int nx = Math.Clamp(screenPt.X - _contextToolbarDragOffset.X, 6, Math.Max(6, _viewportPanel.ClientSize.Width - _floatingRightClickToolbar.Width - 6));
-                        int ny = Math.Clamp(screenPt.Y - _contextToolbarDragOffset.Y, 6, Math.Max(6, _viewportPanel.ClientSize.Height - _floatingRightClickToolbar.Height - 6));
-                        _floatingRightClickToolbar.Location = new Point(nx, ny);
-                    }
-                };
-                ctrl.MouseUp += (s, e) => { _isDraggingContextToolbar = false; };
-            }
-            AttachHeaderDrag(_contextToolbarHeader);
-            AttachHeaderDrag(lblPopupTitle);
-
-            _btnPinContextToolbar = CreateRibbonButton(_contextToolbarHeader, new Rectangle(388, 3, 62, 24), IconType.Star, "Ghim", ButtonVariant.Default,
-                "Ghim giữ thanh công cụ luôn mở trên màn hình (không tự đóng sau khi chọn thuật toán)");
-            _btnPinContextToolbar.Click += (s, e) =>
-            {
-                _isContextToolbarPinned = !_isContextToolbarPinned;
-                UITheme.SetButtonSelected(_btnPinContextToolbar, _isContextToolbarPinned);
-                UpdateStatus(_isContextToolbarPinned
-                    ? "Đã GHIM Thanh Công Cụ Chuột Phải trên màn hình (kéo thanh tiêu đề để dời chỗ, bấm lại [Ghim] hoặc [✕] để tắt)."
-                    : "Đã bỏ ghim: Thanh công cụ sẽ tự đóng gọn sau khi thực thi thuật toán.");
-            };
-
-            _btnCloseContextToolbar = CreateRibbonButton(_contextToolbarHeader, new Rectangle(454, 3, 26, 24), IconType.None, "✕", ButtonVariant.Default,
-                "Đóng thanh công cụ nổi (Esc)");
-            _btnCloseContextToolbar.Click += (s, e) => HideFloatingRightClickToolbar();
-
-            _floatingRightClickToolbar.Controls.Add(_contextToolbarHeader);
-
-            // --- Khu vực 1: MẪU BÀI BÁO & HÌNH CƠ BẢN (2D) ---
-            CreatePresetButton(new Rectangle(12, 50, 92, 26), "Gấu Teddy", "TeddySilhouette", Color.FromArgb(244, 162, 97),
-                "Triển khai hình vẽ 2D Gấu Teddy (Hình 1 & 2 bài báo), sau đó bấm [Tạo Khối 3D] ngay bên dưới!");
-            CreatePresetButton(new Rectangle(108, 50, 94, 26), "Quả Cherry", "Cherry", Color.FromArgb(239, 68, 68),
-                "Triển khai hình vẽ 2D Quả Cherry (Hình 5c), sau đó bấm [Tạo Khối 3D] ngay bên dưới!");
-            CreatePresetButton(new Rectangle(206, 50, 84, 26), "Con Rắn", "Snake", Color.FromArgb(34, 197, 94),
-                "Triển khai hình vẽ 2D Con Rắn (Hình 5a), sau đó bấm [Tạo Khối 3D] ngay bên dưới!");
-
-            Button btnPopupSphere = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(294, 50, 88, 26), IconType.Circle, "Khối Cầu", ButtonVariant.Default,
-                "Triển khai hình tròn 2D (Khối Cầu), bấm [Tạo Khối 3D] để dựng thành Khối Cầu 3D");
-            btnPopupSphere.Click += (s, e) => DeployPresetAs2DSketch("Sphere", Color.FromArgb(244, 162, 97), "Khối Cầu");
-
-            Button btnPopupCube = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(386, 50, 88, 26), IconType.Rectangle, "Khối Hộp", ButtonVariant.Default,
-                "Triển khai hình vuông 2D (Khối Hộp), bấm [Tạo Khối 3D] để dựng thành Khối Hộp 3D");
-            btnPopupCube.Click += (s, e) => DeployPresetAs2DSketch("Cube", Color.FromArgb(99, 179, 237), "Khối Hộp");
-
-            Button btnPopupTri = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(12, 79, 150, 26), IconType.Triangle, "Tam Giác", ButtonVariant.Default,
-                "Triển khai Tam Giác 2D, bấm [Tạo Khối 3D] để dựng thành Khối Chóp 3D");
-            btnPopupTri.Click += (s, e) => DeployPresetAs2DSketch("Triangle", Color.FromArgb(16, 185, 129), "Tam Giác");
-
-            Button btnPopupStar = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(167, 79, 150, 26), IconType.Star, "Ngôi Sao", ButtonVariant.Default,
-                "Triển khai Ngôi Sao 5 cánh 2D, bấm [Tạo Khối 3D] để dựng thành Khối Ngôi Sao 3D vát mặt");
-            btnPopupStar.Click += (s, e) => DeployPresetAs2DSketch("Star", Color.FromArgb(245, 158, 11), "Ngôi Sao");
-
-            Button btnPopupTrap = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(322, 79, 152, 26), IconType.Trapezoid, "Hình Thang", ButtonVariant.Default,
-                "Triển khai Hình Thang Cân 2D, bấm [Tạo Khối 3D] để dựng thành Khối Hình Thang / Chóp Cụt 3D");
-            btnPopupTrap.Click += (s, e) => DeployPresetAs2DSketch("Trapezoid", Color.FromArgb(139, 92, 246), "Hình Thang");
-
-            // --- Khu vực 2: THUẬT TOÁN 3D, CHUYỂN 2D, DI CHUYỂN & TỌA ĐỘ ---
-            _btnApplyInflate3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(12, 130, 114, 28), IconType.Cube3D, "Tạo Khối 3D", ButtonVariant.Primary,
-                "Chuyển nét phác thảo 2D khép kín → Khối 3D (Mục 5.1: CDT + Pruning + Oval)");
-            _btnApplyInflate3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyInflate3DFromSketch(); };
-
-            _btnConvert3DTo2D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(130, 130, 110, 28), IconType.Convert3DTo2D, "3D → 2D [D]", ButtonVariant.Accent,
-                "Chuyển khối 3D đang chọn về lại trạng thái hình vẽ phác thảo 2D (Phím D). Giữ Shift để chuyển TẤT CẢ khối 3D về 2D!");
-            _btnConvert3DTo2D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyConvert3DTo2D(); };
-
-            _btnApplyPaint3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(244, 130, 112, 28), IconType.Rename, "Dán Nét 3D", ButtonVariant.Default,
-                "Chiếu nét 2D bám sát từng cạnh tam giác bề mặt 3D & chặn nếp gấp khuất (TV2-06); Shift+Click để tạo Gờ Sắc 3D (TV2-10)");
-            _btnApplyPaint3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplySurfacePaintFromSketch(); };
-
-            _btnApplyFillColor3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(360, 130, 114, 28), IconType.ColorPalette, "Tô Vùng 3D", ButtonVariant.Default,
-                "Tô màu các mặt tam giác bên trong Vòng chọn đỏ (hoặc nét khoanh 2D khép kín) bằng Màu bút (Phím F)");
-            _btnApplyFillColor3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyFillRegionFromSketch(); };
-
-            _btnApplyBaseRing3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(12, 162, 114, 28), IconType.Circle, "Đặt Vòng Đế", ButtonVariant.Default,
-                "Lấy nét 2D khép kín trên mặt khối → Chiếu thành Vòng Đế đỏ (ActiveBaseRing) để chuẩn bị Đùn/Khoét/Làm mượt");
-            _btnApplyBaseRing3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplySetBaseRingFromSketch(); };
-
-            _btnApplyExtrude3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(130, 162, 110, 28), IconType.Arrows, "Đùn / Khoét", ButtonVariant.Accent,
-                "Từ Vòng Đế đỏ + nét vòm 2D → Đùn liền khối RMF (hoặc Khoét lõm 2 con trỏ - TV2-07). Giữ Shift khi bấm để Đùn thành khối rời!");
-            _btnApplyExtrude3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyExtrudeOrCavityFromSketch(); };
-
-            _btnApplyCut3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(244, 162, 112, 28), IconType.Scissors, "Cắt Khối 3D", ButtonVariant.Danger,
-                "Dùng đường cắt 2D trong bộ đệm (tự động nhận diện Cắt Xuyên hoặc Cắn Cục Bộ Hình 8) & đóng nắp Steiner-CDT (TV2-08)");
-            _btnApplyCut3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyCut3DFromSketch(); };
-
-            _btnApplyBezierSmooth3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(360, 162, 114, 28), IconType.Filter, "Mượt Bezier", ButtonVariant.Default,
-                "Xóa lỗ nhăn cũ & đắp lưới Steiner-CDT + vòm Cubic Bezier khớp tiếp tuyến mặt ngoài (TV2-09 Hình 10 & 21)");
-            _btnApplyBezierSmooth3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyBezierSmoothFromSketch(); };
-
-            _btnApplyBend3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(12, 194, 148, 28), IconType.Bezier, "Uốn Khối 3D", ButtonVariant.Default,
-                "Hỗ trợ 1 nét (Auto-Spine Bend) hoặc 2 nét (Reference → Target) để uốn khối (TV2-10). Giữ Shift khi bấm để Xoắn 3D (Twist)!");
-            _btnApplyBend3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyBend3DFromSketch(); };
-
-            _btnPopupMove3D = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(166, 194, 150, 28), IconType.Arrows, "Di Chuyển [F1]", ButtonVariant.Default,
-                "Chuyển đổi giữa Vẽ và Di chuyển vật thể 3D/2D (Phím F1)");
-            _btnPopupMove3D.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ToggleMove3DMode(); };
-
-            _btnManualCoords = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(322, 194, 152, 28), IconType.Axes3D, "Nhập Tọa Độ [T]", ButtonVariant.Default,
-                "Bật / Tắt bảng Nhập thủ công Tọa độ tâm O(X, Y, Z) và Góc xoay trục (Rx°, Ry°, Rz°) (Phím T)");
-            _btnManualCoords.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ToggleManualCoordPanel(focusFirstBox: true); };
-
-            // --- Khu vực 3: MINH HỌA BƯỚC THUẬT TOÁN (0–7), TÁI LƯỚI & ĐO BENCHMARK ---
-            AddStepViewButton(new Rectangle(12, 248, 89, 25), "0. Khối 3D", TeddyAlgorithmStepView.Final3DModel,
-                "Hiển thị mô hình 3D hoàn chỉnh sau khi khâu lưới và làm mịn (Phím 0)");
-            AddStepViewButton(new Rectangle(105, 248, 89, 25), "1. Đa giác", TeddyAlgorithmStepView.Step1_InitialPolygon2D,
-                "Hình 13a: Đa giác phẳng 2D với các cạnh biên có độ dài đều nhau (Phím 1)");
-            AddStepViewButton(new Rectangle(198, 248, 89, 25), "2. CDT", TeddyAlgorithmStepView.Step2_CDT_T_S_J,
-                "Hình 13b: Lưới CDT & Phân loại tam giác Terminal (T), Sleeve (S), Junction (J) (Phím 2)");
-            AddStepViewButton(new Rectangle(291, 248, 89, 25), "3. Trục thô", TeddyAlgorithmStepView.Step3_RawChordalAxis,
-                "Hình 13c: Trục Chordal Axis thô trước khi cắt tỉa nhánh phụ (Phím 3)");
-            AddStepViewButton(new Rectangle(384, 248, 90, 25), "4. Spine", TeddyAlgorithmStepView.Step4_PruningAndSpine,
-                "Hình 13e-f & Hình 14: Cắt tỉa nửa đường tròn (Pruning) và rút trích trục Spine (Phím 4)");
-
-            AddStepViewButton(new Rectangle(12, 277, 89, 25), "5. Oval 3D", TeddyAlgorithmStepView.Step5_QuarterOvalRibs3D,
-                "Hình 15b-c: Nâng cao độ Z cho Spine & cung 1/4 elip sin/cos (Phím 5)");
-            AddStepViewButton(new Rectangle(105, 277, 89, 25), "6. Đùn 17-18", TeddyAlgorithmStepView.Step6_ExtrusionTwoPointer3D,
-                "Hình 17–19: Mặt phẳng chiếu Ring-Normal, quét 2 con trỏ L↔R & lát cắt RMF (Phím 6)");
-            AddStepViewButton(new Rectangle(198, 277, 89, 25), "7. Bezier 21", TeddyAlgorithmStepView.Step7_BezierHoleSmoothing3D,
-                "Hình 10 & 21: Xóa lỗ, lưới Steiner-CDT & vòm Cubic Bezier khớp tiếp tuyến (Phím 7)");
-
-            Button btnRemesh = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(291, 277, 89, 25), IconType.Filter, "Tái lưới", ButtonVariant.Default,
-                "Tái chia lưới đẳng hướng bảo toàn đa tạp 4 pha (Split / Link-Collapse / Valence Flip / Taubin - TV1-09)");
-            btnRemesh.Click += (s, e) => { DismissContextToolbarIfUnpinned(); ApplyIsotropicRemeshOnActiveMesh(); };
-
-            Button btnBenchmark = CreateRibbonButton(_floatingRightClickToolbar, new Rectangle(384, 277, 90, 25), IconType.Star, "Đo [B]", ButtonVariant.Default,
-                "Bật/tắt Thẻ Benchmark Hình học 3D & Kiểm định Euler V-E+F=2 (Phím B - TV3-09)");
-            btnBenchmark.Click += (s, e) => ToggleBenchmarkOverlay();
-
+            InitializeWin11ContextMenu();
             SetAlgorithmStepView(TeddyAlgorithmStepView.Final3DModel);
 
             // =========================================================================
@@ -724,61 +541,552 @@ namespace PaintLike.Teddy
                 {
                     PositionManualCoordPanelDefault();
                 }
+                if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.Visible)
+                {
+                    ClampWin11MenuToViewport(_floatingRightClickToolbar);
+                }
+                if (_floatingSubMenu != null && _floatingSubMenu.Visible)
+                {
+                    ClampWin11MenuToViewport(_floatingSubMenu);
+                }
             };
 
             InitializeManualCoordinatePanel();
             _viewportPanel.Controls.Add(_manualCoordPanel);
             _viewportPanel.Controls.Add(_floatingRightClickToolbar);
+            _viewportPanel.Controls.Add(_floatingSubMenu);
 
             this.Controls.Add(_viewportPanel);
             this.Controls.Add(_panelTopRibbon);
             this.Controls.Add(_panelStatusBar);
         }
 
-        private void FloatingRightClickToolbar_Paint(object? sender, PaintEventArgs e)
+        private void InitializeWin11ContextMenu()
         {
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(UITheme.BgRibbonGroup);
-
-            TextRenderer.DrawText(g, "MẪU HÌNH 2D (BẤM ĐỂ TRIỂN KHAI PHÁC THẢO):", UITheme.FontGroupHeader,
-                new Point(12, 34), UITheme.TextSecondary);
-
-            using (Pen divPen = new Pen(UITheme.BorderSubtle, 1f))
+            _submenuSwitchTimer = new System.Windows.Forms.Timer { Interval = 135 };
+            _submenuSwitchTimer.Tick += (s, e) =>
             {
-                g.DrawLine(divPen, 10, 111, _floatingRightClickToolbar.Width - 10, 111);
-                g.DrawLine(divPen, 10, 229, _floatingRightClickToolbar.Width - 10, 229);
+                _submenuSwitchTimer.Stop();
+                if (_pendingSubmenuParentIdx < 0)
+                {
+                    CloseWin11SubMenu();
+                }
+            };
+
+            var quickCommands = new List<Win11QuickCommand>
+            {
+                new Win11QuickCommand
+                {
+                    Icon = IconType.Undo,
+                    Tooltip = "Hoàn tác (Ctrl+Z)",
+                    IsEnabled = () => _undoStack.Count > 0,
+                    OnClick = () => PerformUndo()
+                },
+                new Win11QuickCommand
+                {
+                    Icon = IconType.Redo,
+                    Tooltip = "Làm lại (Ctrl+Y)",
+                    IsEnabled = () => _redoStack.Count > 0,
+                    OnClick = () => PerformRedo()
+                },
+                new Win11QuickCommand
+                {
+                    Icon = IconType.Move4Way,
+                    Tooltip = "Chuyển đổi Vẽ 2D / Di chuyển vật thể (F1)",
+                    IsActive = () => _sketchToolMode == Sketch2DToolMode.Move3DMesh,
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ToggleMove3DMode(); }
+                },
+                new Win11QuickCommand
+                {
+                    Icon = IconType.Axes3D,
+                    Tooltip = "Nhập thủ công trục tọa độ Oxyz & góc xoay (T)",
+                    IsActive = () => _manualCoordPanel != null && _manualCoordPanel.Visible,
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ToggleManualCoordPanel(focusFirstBox: true); }
+                },
+                new Win11QuickCommand
+                {
+                    Icon = IconType.CloseLoop,
+                    Tooltip = "Nối khép kín nét vẽ 2D đang chọn",
+                    IsEnabled = () => _sketchLayer.HasStrokes,
+                    OnClick = () =>
+                    {
+                        if (!_sketchLayer.HasStrokes) return;
+                        PushUndoState();
+                        if (_sketchLayer.CloseSelectedOrLastStroke())
+                        {
+                            UpdateStatus("Đã nối khép kín nét 2D! Bấm [Tạo Khối 3D] hoặc [Đặt Vòng Đế] để áp dụng.");
+                            _viewportPanel.Invalidate();
+                        }
+                    }
+                },
+                new Win11QuickCommand
+                {
+                    Icon = IconType.Trash,
+                    Tooltip = "Xóa đối tượng đang chọn (Delete)",
+                    IsDanger = true,
+                    IsEnabled = () => _sketchLayer.SelectedStroke != null || _selectedSurfaceLine != null || _selectedMesh != null,
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); DeleteSelectedEntity(); }
+                },
+                new Win11QuickCommand
+                {
+                    Icon = IconType.Pin,
+                    Tooltip = "Ghim cố định menu trên màn hình (kéo thanh trên để di chuyển)",
+                    IsRightAligned = true,
+                    IsActive = () => _isContextToolbarPinned,
+                    OnClick = () =>
+                    {
+                        _isContextToolbarPinned = !_isContextToolbarPinned;
+                        _floatingRightClickToolbar.Invalidate();
+                        UpdateStatus(_isContextToolbarPinned
+                            ? "Đã GHIM Menu Chuột Phải trên màn hình (kéo thanh trên cùng để dời vị trí, bấm lại biểu tượng Ghim hoặc [✕] để đóng)."
+                            : "Đã bỏ ghim: Menu sẽ tự đóng gọn sau khi thực thi thuật toán.");
+                    }
+                },
+                new Win11QuickCommand
+                {
+                    Icon = IconType.None,
+                    TextGlyph = "✕",
+                    Tooltip = "Đóng menu (Esc)",
+                    IsRightAligned = true,
+                    IsDanger = true,
+                    OnClick = () => HideFloatingRightClickToolbar()
+                }
+            };
+
+            var presetSubItems = new List<Win11MenuItem>
+            {
+                new Win11MenuItem
+                {
+                    Icon = IconType.Star,
+                    CustomIconColor = Color.FromArgb(224, 122, 56),
+                    Label = "Gấu Teddy",
+                    Shortcut = "Hình 1",
+                    Tooltip = "Triển khai phác thảo 2D Gấu Teddy (Hình 1 bài báo SIGGRAPH '99)",
+                    DismissOnExecute = false,
+                    OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("TeddySilhouette", Color.FromArgb(244, 162, 97), "Gấu Teddy"); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Circle,
+                    CustomIconColor = Color.FromArgb(239, 68, 68),
+                    Label = "Quả Cherry",
+                    Shortcut = "Hình 5c",
+                    Tooltip = "Triển khai phác thảo 2D Quả Cherry (Hình 5c bài báo)",
+                    DismissOnExecute = false,
+                    OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Cherry", Color.FromArgb(239, 68, 68), "Quả Cherry"); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.CutWave,
+                    CustomIconColor = Color.FromArgb(22, 163, 74),
+                    Label = "Con Rắn",
+                    Shortcut = "Hình 5a",
+                    Tooltip = "Triển khai phác thảo 2D Con Rắn (Hình 5a bài báo)",
+                    DismissOnExecute = false,
+                    OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Snake", Color.FromArgb(34, 197, 94), "Con Rắn"); }
+                },
+                Win11MenuItem.Separator(),
+                new Win11MenuItem
+                {
+                    Icon = IconType.Circle,
+                    CustomIconColor = Color.FromArgb(234, 88, 12),
+                    Label = "Khối Cầu",
+                    Shortcut = "Cầu 3D",
+                    Tooltip = "Triển khai Hình Tròn 2D → bấm [Tạo Khối 3D] dựng Khối Cầu",
+                    DismissOnExecute = false,
+                    OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Sphere", Color.FromArgb(244, 162, 97), "Khối Cầu"); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Rectangle,
+                    CustomIconColor = Color.FromArgb(2, 132, 199),
+                    Label = "Khối Hộp",
+                    Shortcut = "Hộp 3D",
+                    Tooltip = "Triển khai Hình Vuông 2D → bấm [Tạo Khối 3D] dựng Khối Hộp Lập Phương",
+                    DismissOnExecute = false,
+                    OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Cube", Color.FromArgb(99, 179, 237), "Khối Hộp"); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Triangle,
+                    CustomIconColor = Color.FromArgb(16, 185, 129),
+                    Label = "Tam Giác",
+                    Shortcut = "Chóp 3D",
+                    Tooltip = "Triển khai Tam Giác 2D → bấm [Tạo Khối 3D] dựng Khối Chóp Đều",
+                    DismissOnExecute = false,
+                    OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Triangle", Color.FromArgb(16, 185, 129), "Tam Giác"); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Star,
+                    CustomIconColor = Color.FromArgb(217, 119, 6),
+                    Label = "Ngôi Sao",
+                    Shortcut = "Sao 3D",
+                    Tooltip = "Triển khai Ngôi Sao 5 cánh 2D → bấm [Tạo Khối 3D] dựng Ngôi Sao 3D 20 mặt",
+                    DismissOnExecute = false,
+                    OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Star", Color.FromArgb(245, 158, 11), "Ngôi Sao"); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Trapezoid,
+                    CustomIconColor = Color.FromArgb(124, 58, 237),
+                    Label = "Hình Thang",
+                    Shortcut = "Chóp cụt",
+                    Tooltip = "Triển khai Hình Thang Cân 2D → bấm [Tạo Khối 3D] dựng Khối Hình Thang / Chóp Cụt 3D",
+                    DismissOnExecute = false,
+                    OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Trapezoid", Color.FromArgb(139, 92, 246), "Hình Thang"); }
+                }
+            };
+
+            Win11MenuItem MakeStepItem(string label, string keyHint, TeddyAlgorithmStepView step, IconType icon, string tooltip)
+            {
+                return new Win11MenuItem
+                {
+                    Icon = icon,
+                    Label = label,
+                    Shortcut = keyHint,
+                    Tooltip = tooltip,
+                    DismissOnExecute = false,
+                    IsChecked = () => _algorithmStepView == step,
+                    OnClick = () =>
+                    {
+                        SetAlgorithmStepView(step);
+                        _floatingSubMenu?.Invalidate();
+                    }
+                };
             }
 
-            TextRenderer.DrawText(g, "THUẬT TOÁN 3D, CHUYỂN 2D, DI CHUYỂN & TỌA ĐỘ:", UITheme.FontGroupHeader,
-                new Point(12, 114), UITheme.AccentPrimary);
-
-            TextRenderer.DrawText(g, "MINH HỌA BƯỚC THUẬT TOÁN (0–7) & KIỂM ĐỊNH:", UITheme.FontGroupHeader,
-                new Point(12, 232), UITheme.TextSecondary);
-
-            using (Pen borderPen = new Pen(UITheme.BorderFocus, 1.5f))
+            var stepSubItems = new List<Win11MenuItem>
             {
-                g.DrawRectangle(borderPen, 0, 0, _floatingRightClickToolbar.Width - 1, _floatingRightClickToolbar.Height - 1);
+                MakeStepItem("0. Mô hình Khối 3D", "0", TeddyAlgorithmStepView.Final3DModel, IconType.Cube3D, "Hiển thị mô hình 3D hoàn chỉnh (Phím 0)"),
+                MakeStepItem("1. Đa giác biên đều", "1", TeddyAlgorithmStepView.Step1_InitialPolygon2D, IconType.Hexagon, "Hình 13a: Đa giác biên 2D lấy mẫu cạnh đều (Phím 1)"),
+                MakeStepItem("2. Lưới CDT (T / S / J)", "2", TeddyAlgorithmStepView.Step2_CDT_T_S_J, IconType.Triangle, "Hình 13b: Lưới Constrained Delaunay & phân loại T/S/J (Phím 2)"),
+                MakeStepItem("3. Trục Chordal Axis thô", "3", TeddyAlgorithmStepView.Step3_RawChordalAxis, IconType.Line, "Hình 13c: Trục xương sống thô trước khi cắt tỉa (Phím 3)"),
+                MakeStepItem("4. Cắt tỉa & Trục Spine", "4", TeddyAlgorithmStepView.Step4_PruningAndSpine, IconType.Circle, "Hình 13e-f & 14: Cắt tỉa nửa đường tròn & rút trích Spine (Phím 4)"),
+                MakeStepItem("5. Khung sườn Oval 3D", "5", TeddyAlgorithmStepView.Step5_QuarterOvalRibs3D, IconType.Ellipse, "Hình 15b-c: Nâng cao độ Z & các cung sườn 1/4 elip (Phím 5)"),
+                MakeStepItem("6. Quét Đùn 2 con trỏ", "6", TeddyAlgorithmStepView.Step6_ExtrusionTwoPointer3D, IconType.Arrows, "Hình 17–19: Thang quét L↔R & lát cắt không xoắn RMF (Phím 6)"),
+                MakeStepItem("7. Vòm mượt Cubic Bezier", "7", TeddyAlgorithmStepView.Step7_BezierHoleSmoothing3D, IconType.Bezier, "Hình 10 & 21: Xóa lỗ, Steiner-CDT & vòm Cubic Bezier (Phím 7)"),
+                Win11MenuItem.Separator(),
+                new Win11MenuItem
+                {
+                    Icon = IconType.Filter,
+                    CustomIconColor = UITheme.AccentSecondary,
+                    Label = "Tái chia lưới đẳng hướng",
+                    Shortcut = "Remesh",
+                    Tooltip = "Tái chia lưới đẳng hướng bảo toàn đa tạp 4 pha (Split / Collapse / Flip / Taubin)",
+                    DismissOnExecute = true,
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyIsotropicRemeshOnActiveMesh(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Benchmark,
+                    CustomIconColor = UITheme.AccentPrimary,
+                    Label = "Đo kiểm định Euler (χ = 2)",
+                    Shortcut = "B",
+                    Tooltip = "Bật / tắt thẻ thông số kiểm định đa tạp kín Euler V - E + F = 2 (Phím B)",
+                    DismissOnExecute = false,
+                    IsChecked = () => _showBenchmarkOverlay,
+                    OnClick = () =>
+                    {
+                        ToggleBenchmarkOverlay();
+                        _floatingSubMenu?.Invalidate();
+                    }
+                }
+            };
+
+            var mainItems = new List<Win11MenuItem>
+            {
+                new Win11MenuItem
+                {
+                    Icon = IconType.Cube3D,
+                    CustomIconColor = UITheme.AccentPrimary,
+                    Label = "Tạo Khối 3D",
+                    Shortcut = "Dựng khối",
+                    IsPrimaryBold = true,
+                    Tooltip = "Chuyển toàn bộ nét phác thảo 2D hợp lệ thành các Khối 3D độc lập (CDT + Pruning + Oval)",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyInflate3DFromSketch(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Convert3DTo2D,
+                    CustomIconColor = UITheme.AccentSecondary,
+                    Label = "Chuyển 3D → 2D",
+                    Shortcut = "D",
+                    Tooltip = "Chuyển khối 3D đang chọn về lại nét vẽ 2D (Giữ Shift để chuyển tất cả khối 3D)",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyConvert3DTo2D(); }
+                },
+                Win11MenuItem.Separator(),
+                new Win11MenuItem
+                {
+                    Icon = IconType.Star,
+                    CustomIconColor = Color.FromArgb(217, 119, 6),
+                    Label = "Mẫu hình 2D",
+                    Tooltip = "Chọn triển khai 8 mẫu hình phác thảo 2D (Gấu Teddy, Cherry, Con Rắn, Cầu, Hộp, Tam Giác, Sao, Hình Thang)",
+                    SubItems = presetSubItems
+                },
+                Win11MenuItem.Separator(),
+                new Win11MenuItem
+                {
+                    Icon = IconType.Rename,
+                    Label = "Dán Nét 3D",
+                    Shortcut = "Shift: Gờ",
+                    Tooltip = "Dán nét 2D bám sát mặt trước khối 3D; gạch zíc-zắc để xóa nét; giữ Shift khi bấm để khắc Gờ Sắc 3D",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplySurfacePaintFromSketch(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.ColorPalette,
+                    CustomIconColor = Color.FromArgb(124, 58, 237),
+                    Label = "Tô Vùng 3D",
+                    Shortcut = "F",
+                    Tooltip = "Tô các mặt tam giác nằm trong Vòng Đế Đỏ hoặc nét khoanh 2D bằng Màu bút (Phím F)",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyFillRegionFromSketch(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Circle,
+                    CustomIconColor = Color.FromArgb(220, 38, 38),
+                    Label = "Đặt Vòng Đế",
+                    Tooltip = "Chiếu nét 2D khoanh kín trên mặt khối thành Vòng Đế Đỏ chuẩn bị cho Đùn/Khoét hoặc Mượt Bezier",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplySetBaseRingFromSketch(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Arrows,
+                    CustomIconColor = UITheme.AccentSecondary,
+                    Label = "Đùn / Khoét Khối 3D",
+                    Shortcut = "Shift: Rời",
+                    Tooltip = "Từ Vòng Đế Đỏ + nét vòm 2D → Đùn lồi hoặc Khoét lõm 2 con trỏ RMF (Giữ Shift để đùn thành khối rời)",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyExtrudeOrCavityFromSketch(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Scissors,
+                    CustomIconColor = UITheme.AccentDanger,
+                    Label = "Cắt Khối 3D",
+                    Tooltip = "Cắt tách đôi khối hoặc Cắn khuyết cục bộ theo nét cắt 2D & tự động đóng nắp phẳng Steiner-CDT",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyCut3DFromSketch(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Filter,
+                    CustomIconColor = Color.FromArgb(5, 150, 105),
+                    Label = "Làm Mượt Bezier",
+                    Tooltip = "Xóa lưới nhăn trong vòng khoanh & đắp vòm mượt Cubic Bezier khớp tiếp tuyến (hoặc Taubin toàn khối)",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyBezierSmoothFromSketch(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Bezier,
+                    CustomIconColor = UITheme.AccentPrimary,
+                    Label = "Uốn Khối 3D",
+                    Shortcut = "Shift: Xoắn",
+                    Tooltip = "Vẽ 1 nét (Auto-Spine Bend) hoặc 2 nét (Trục gốc → Dáng mới) để uốn khối; giữ Shift để Xoắn 3D (Twist)",
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyBend3DFromSketch(); }
+                },
+                Win11MenuItem.Separator(),
+                new Win11MenuItem
+                {
+                    Icon = IconType.Move4Way,
+                    Label = "Di chuyển vật thể",
+                    Shortcut = "F1",
+                    Tooltip = "Bật / tắt chế độ kéo dời vật thể 3D & hình phác thảo 2D bằng Chuột Trái (Phím F1)",
+                    IsChecked = () => _sketchToolMode == Sketch2DToolMode.Move3DMesh,
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ToggleMove3DMode(); }
+                },
+                new Win11MenuItem
+                {
+                    Icon = IconType.Axes3D,
+                    Label = "Nhập thủ công tọa độ",
+                    Shortcut = "T",
+                    Tooltip = "Mở / đóng bảng Nhập thủ công Tọa độ O(X, Y, Z) và Góc xoay trục (Rx°, Ry°, Rz°) (Phím T)",
+                    IsChecked = () => _manualCoordPanel != null && _manualCoordPanel.Visible,
+                    OnClick = () => { DismissContextToolbarIfUnpinned(); ToggleManualCoordPanel(focusFirstBox: true); }
+                },
+                Win11MenuItem.Separator(),
+                new Win11MenuItem
+                {
+                    Icon = IconType.Layers,
+                    Label = "Bước thuật toán & Kiểm định",
+                    Tooltip = "Xem trực quan 7 bước giải thuật (Đa giác → CDT → Spine → Oval → Đùn → Bezier), Tái lưới & Đo Euler χ=2",
+                    SubItems = stepSubItems
+                }
+            };
+
+            _floatingSubMenu = new Win11MenuFlyoutControl(
+                cardWidth: 248,
+                quickCommands: null,
+                items: new List<Win11MenuItem>(),
+                backdropProvider: () => _lastViewportFrame,
+                toolTip: _toolTip)
+            {
+                Visible = false
+            };
+            _floatingSubMenu.MouseEnteredFlyout += () =>
+            {
+                _submenuSwitchTimer.Stop();
+            };
+
+            _floatingRightClickToolbar = new Win11MenuFlyoutControl(
+                cardWidth: 274,
+                quickCommands: quickCommands,
+                items: mainItems,
+                backdropProvider: () => _lastViewportFrame,
+                toolTip: _toolTip)
+            {
+                Visible = false
+            };
+            _floatingSubMenu.UnderlaySibling = _floatingRightClickToolbar;
+
+            _floatingRightClickToolbar.SubmenuHoverRequested += (parentIndex, item, rowTopInControl) =>
+            {
+                if (item != null && item.SubItems != null && item.SubItems.Count > 0)
+                {
+                    _submenuSwitchTimer.Stop();
+                    _pendingSubmenuParentIdx = parentIndex;
+                    OpenWin11SubMenu(parentIndex, item.SubItems, rowTopInControl);
+                }
+                else
+                {
+                    _pendingSubmenuParentIdx = -1;
+                    if (_floatingSubMenu.Visible)
+                    {
+                        _submenuSwitchTimer.Stop();
+                        _submenuSwitchTimer.Start();
+                    }
+                }
+            };
+
+            _floatingRightClickToolbar.MenuDragged += (delta) =>
+            {
+                if (_viewportPanel == null) return;
+                int nx = Math.Clamp(_floatingRightClickToolbar.Left + delta.X, -4, Math.Max(0, _viewportPanel.ClientSize.Width - _floatingRightClickToolbar.Width + 4));
+                int ny = Math.Clamp(_floatingRightClickToolbar.Top + delta.Y, -4, Math.Max(0, _viewportPanel.ClientSize.Height - _floatingRightClickToolbar.Height + 4));
+                Point actualDelta = new Point(nx - _floatingRightClickToolbar.Left, ny - _floatingRightClickToolbar.Top);
+                if (actualDelta.X != 0 || actualDelta.Y != 0)
+                {
+                    _floatingRightClickToolbar.Location = new Point(nx, ny);
+                    _floatingRightClickToolbar.Invalidate();
+                    if (_floatingSubMenu.Visible)
+                    {
+                        _floatingSubMenu.Location = new Point(_floatingSubMenu.Left + actualDelta.X, _floatingSubMenu.Top + actualDelta.Y);
+                        ClampWin11MenuToViewport(_floatingSubMenu);
+                        _floatingSubMenu.Invalidate();
+                    }
+                }
+            };
+        }
+
+        private void OpenWin11SubMenu(int parentIndex, List<Win11MenuItem> subItems, int parentRowTopInMain)
+        {
+            if (_floatingSubMenu == null || _floatingRightClickToolbar == null || _viewportPanel == null)
+                return;
+
+            int subCardW = parentIndex <= 4 ? 236 : 254;
+            _floatingSubMenu.ConfigureItems(subCardW, subItems);
+            _floatingRightClickToolbar.ActiveSubmenuParentIndex = parentIndex;
+            _floatingRightClickToolbar.Invalidate();
+
+            Rectangle mainCard = _floatingRightClickToolbar.CardBoundsInParent;
+            int shadowLeft = Win11MenuFlyoutControl.ShadowLeft;
+            int shadowTop = Win11MenuFlyoutControl.ShadowTop;
+
+            // Mặc định mở sang bên phải giống Windows 11; tự động lật sang trái nếu sát mép phải màn hình
+            int desiredCardX = mainCard.Right + 3;
+            if (desiredCardX + subCardW > _viewportPanel.ClientSize.Width - 6)
+            {
+                desiredCardX = Math.Max(6, mainCard.Left - subCardW - 3);
+            }
+
+            int desiredCardY = _floatingRightClickToolbar.Top + parentRowTopInMain - 5;
+            int maxCardY = Math.Max(6, _viewportPanel.ClientSize.Height - _floatingSubMenu.CardHeight - 6);
+            desiredCardY = Math.Clamp(desiredCardY, 6, maxCardY);
+
+            _floatingSubMenu.Location = new Point(desiredCardX - shadowLeft, desiredCardY - shadowTop);
+            _floatingSubMenu.Visible = true;
+            _floatingSubMenu.BringToFront();
+            _floatingSubMenu.Invalidate();
+        }
+
+        private void CloseWin11SubMenu()
+        {
+            _submenuSwitchTimer?.Stop();
+            _pendingSubmenuParentIdx = -1;
+            if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.ActiveSubmenuParentIndex != -1)
+            {
+                _floatingRightClickToolbar.ActiveSubmenuParentIndex = -1;
+                _floatingRightClickToolbar.Invalidate();
+            }
+            if (_floatingSubMenu != null && _floatingSubMenu.Visible)
+            {
+                _floatingSubMenu.Visible = false;
+            }
+        }
+
+        private void ClampWin11MenuToViewport(Win11MenuFlyoutControl menu)
+        {
+            if (_viewportPanel == null || menu == null) return;
+            int maxX = Math.Max(-4, _viewportPanel.ClientSize.Width - menu.Width + 4);
+            int maxY = Math.Max(-4, _viewportPanel.ClientSize.Height - menu.Height + 4);
+            int nx = Math.Clamp(menu.Left, -4, maxX);
+            int ny = Math.Clamp(menu.Top, -4, maxY);
+            if (nx != menu.Left || ny != menu.Top)
+            {
+                menu.Location = new Point(nx, ny);
+                menu.Invalidate();
+            }
+        }
+
+        private void EnsureViewportBackdropBitmap()
+        {
+            if (_viewportPanel == null) return;
+            Size vpSize = _viewportPanel.ClientSize;
+            if (vpSize.Width <= 0 || vpSize.Height <= 0) return;
+
+            if (_lastViewportFrame == null || _lastViewportFrame.Width != vpSize.Width || _lastViewportFrame.Height != vpSize.Height)
+            {
+                _lastViewportFrame?.Dispose();
+                _lastViewportFrame = new Bitmap(vpSize.Width, vpSize.Height, PixelFormat.Format32bppPArgb);
+                using Graphics frameG = Graphics.FromImage(_lastViewportFrame);
+                RenderViewportCore(frameG);
             }
         }
 
         private void ShowFloatingRightClickToolbar(Point viewportPt)
         {
-            if (_floatingRightClickToolbar == null) return;
+            if (_floatingRightClickToolbar == null || _viewportPanel == null) return;
 
-            int maxX = Math.Max(8, _viewportPanel.ClientSize.Width - _floatingRightClickToolbar.Width - 8);
-            int maxY = Math.Max(8, _viewportPanel.ClientSize.Height - _floatingRightClickToolbar.Height - 8);
-            int x = Math.Clamp(viewportPt.X + 10, 8, maxX);
-            int y = Math.Clamp(viewportPt.Y + 10, 8, maxY);
+            CloseWin11SubMenu();
+            EnsureViewportBackdropBitmap();
 
-            _floatingRightClickToolbar.Location = new Point(x, y);
+            int cardW = _floatingRightClickToolbar.CardWidth;
+            int cardH = _floatingRightClickToolbar.CardHeight;
+            int vpW = _viewportPanel.ClientSize.Width;
+            int vpH = _viewportPanel.ClientSize.Height;
+
+            // Định vị thông minh chuẩn Windows 11: mở tại con trỏ, tự lật trái/lên nếu gần mép khung nhìn
+            int cardX = viewportPt.X + 4;
+            if (cardX + cardW > vpW - 6)
+                cardX = Math.Max(6, viewportPt.X - cardW - 4);
+
+            int cardY = viewportPt.Y + 4;
+            if (cardY + cardH > vpH - 6)
+                cardY = Math.Max(6, Math.Min(viewportPt.Y - cardH + 24, vpH - cardH - 6));
+
+            _floatingRightClickToolbar.ResetHoverState();
+            _floatingRightClickToolbar.Location = new Point(
+                cardX - Win11MenuFlyoutControl.ShadowLeft,
+                cardY - Win11MenuFlyoutControl.ShadowTop);
             _floatingRightClickToolbar.Visible = true;
             _floatingRightClickToolbar.BringToFront();
-            UpdateStatus("Đã mở Thanh Công Cụ Chuột Phải: Chọn Mẫu 2D, Thuật Toán 3D, 3D → 2D hoặc Di Chuyển (Bấm [Ghim] nếu muốn giữ cố định).");
+            _floatingRightClickToolbar.Invalidate();
+
+            UpdateStatus("Menu Chuột Phải (Windows 11): Chọn Thuật toán 3D, rê chuột mở [Mẫu hình 2D ›] hoặc [Bước thuật toán ›] (Bấm Ghim trên thanh đầu để giữ cố định).");
         }
 
         private void HideFloatingRightClickToolbar()
         {
+            CloseWin11SubMenu();
             if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.Visible)
             {
                 _floatingRightClickToolbar.Visible = false;
@@ -788,6 +1096,7 @@ namespace PaintLike.Teddy
 
         private void DismissContextToolbarIfUnpinned()
         {
+            CloseWin11SubMenu();
             if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.Visible && !_isContextToolbarPinned)
             {
                 _floatingRightClickToolbar.Visible = false;
@@ -1051,9 +1360,9 @@ namespace PaintLike.Teddy
             else
             {
                 _viewportPanel.Focus();
-                UpdateStatus("Đã ẩn bảng Nhập tọa độ. Nhấn [Nhập Tọa Độ] hoặc phím [T] để mở lại.");
+                UpdateStatus("Đã ẩn bảng Nhập tọa độ. Nhấn [Nhập thủ công tọa độ] hoặc phím [T] để mở lại.");
             }
-            UITheme.SetButtonSelected(_btnManualCoords, _manualCoordPanel.Visible);
+            _floatingRightClickToolbar?.Invalidate();
         }
 
         private void UpdateManualCoordTargetButtons()
@@ -1093,23 +1402,6 @@ namespace PaintLike.Teddy
             };
             _panelTopRibbon.Controls.Add(btn);
             _cutPatternButtons[pattern] = btn;
-        }
-
-        private void CreatePresetButton(Rectangle bounds, string label, string presetKey, Color presetColor, string tooltip)
-        {
-            Button btn = new Button { Bounds = bounds };
-            UITheme.StyleButton(btn, IconType.Star, label, ButtonVariant.Default, false, _toolTip, tooltip);
-            btn.Click += (s, e) => DeployPresetAs2DSketch(presetKey, presetColor, label);
-            _floatingRightClickToolbar.Controls.Add(btn);
-        }
-
-        private void AddStepViewButton(Rectangle bounds, string label, TeddyAlgorithmStepView step, string tooltip)
-        {
-            Button btn = new Button { Bounds = bounds };
-            UITheme.StyleButton(btn, IconType.None, label, ButtonVariant.Default, false, _toolTip, tooltip);
-            btn.Click += (s, e) => SetAlgorithmStepView(step);
-            _floatingRightClickToolbar.Controls.Add(btn);
-            _stepViewButtons[step] = btn;
         }
 
         private void PanelTopRibbon_Paint(object? sender, PaintEventArgs e)
@@ -2551,10 +2843,35 @@ namespace PaintLike.Teddy
 
         private void ViewportPanel_Paint(object? sender, PaintEventArgs e)
         {
+            Size vpSize = _viewportPanel.ClientSize;
+            if (vpSize.Width <= 0 || vpSize.Height <= 0)
+                return;
+
+            if (_lastViewportFrame == null || _lastViewportFrame.Width != vpSize.Width || _lastViewportFrame.Height != vpSize.Height)
+            {
+                _lastViewportFrame?.Dispose();
+                _lastViewportFrame = new Bitmap(vpSize.Width, vpSize.Height, PixelFormat.Format32bppPArgb);
+            }
+
+            using (Graphics frameG = Graphics.FromImage(_lastViewportFrame))
+            {
+                RenderViewportCore(frameG);
+            }
+
+            e.Graphics.DrawImageUnscaled(_lastViewportFrame, 0, 0);
+
+            if (_floatingRightClickToolbar != null && _floatingRightClickToolbar.Visible)
+                _floatingRightClickToolbar.Invalidate();
+            if (_floatingSubMenu != null && _floatingSubMenu.Visible)
+                _floatingSubMenu.Invalidate();
+        }
+
+        private void RenderViewportCore(Graphics g)
+        {
             if (_algorithmStepView != TeddyAlgorithmStepView.Final3DModel && ActiveMesh != null && !ActiveMesh.IsEmpty && ActiveMesh.DebugInfo != null)
             {
                 TeddyRenderer.RenderAlgorithmStep(
-                    e.Graphics,
+                    g,
                     _viewportPanel.ClientSize,
                     ActiveMesh,
                     _camera,
@@ -2566,9 +2883,9 @@ namespace PaintLike.Teddy
                      _algorithmStepView == TeddyAlgorithmStepView.Step7_BezierHoleSmoothing3D))
                 {
                     GetActiveShapeAxesAnchor(out Vector3 stepOrigin, out float stepRadius, out var stepBounds, out Quaternion stepRot, ActiveMesh);
-                    TeddyRenderer.DrawWorldCoordinateAxes3D(e.Graphics, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: false, stepOrigin, stepRadius, stepBounds, TeddyAxisDragHandle.None, stepRot);
-                    TeddyRenderer.DrawWorldCoordinateAxes3D(e.Graphics, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: true, stepOrigin, stepRadius, stepBounds, TeddyAxisDragHandle.None, stepRot);
-                    TeddyRenderer.DrawCornerAxisGizmo3D(e.Graphics, _viewportPanel.ClientSize, _camera, _currentMousePos, _isMouseInViewport, out _hoveredGizmoAxis, stepBounds.HasValue ? stepRot : (Quaternion?)null);
+                    TeddyRenderer.DrawWorldCoordinateAxes3D(g, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: false, stepOrigin, stepRadius, stepBounds, TeddyAxisDragHandle.None, stepRot);
+                    TeddyRenderer.DrawWorldCoordinateAxes3D(g, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: true, stepOrigin, stepRadius, stepBounds, TeddyAxisDragHandle.None, stepRot);
+                    TeddyRenderer.DrawCornerAxisGizmo3D(g, _viewportPanel.ClientSize, _camera, _currentMousePos, _isMouseInViewport, out _hoveredGizmoAxis, stepBounds.HasValue ? stepRot : (Quaternion?)null);
                 }
             }
             else
@@ -2581,7 +2898,7 @@ namespace PaintLike.Teddy
                 if (visibleMeshes.Count == 0)
                 {
                     TeddyRenderer.RenderScene(
-                        e.Graphics,
+                        g,
                         _viewportPanel.ClientSize,
                         null,
                         _camera,
@@ -2607,7 +2924,7 @@ namespace PaintLike.Teddy
                     foreach (var mesh in visibleMeshes)
                     {
                         TeddyRenderer.RenderScene(
-                            e.Graphics,
+                            g,
                             _viewportPanel.ClientSize,
                             mesh,
                             _camera,
@@ -2624,12 +2941,12 @@ namespace PaintLike.Teddy
 
                     if (_selectedSurfaceLine != null)
                     {
-                        DrawSelectedLineHighlight(e.Graphics, _viewportPanel.ClientSize);
+                        DrawSelectedLineHighlight(g, _viewportPanel.ClientSize);
                     }
 
                     if (_selectedMesh != null && !(_selectedMesh.IsCutOffPiece && _cutPieceVisibility == TeddyCutPieceVisibility.Hidden))
                     {
-                        DrawSelectedMesh3DBoundingBox(e.Graphics, _viewportPanel.ClientSize, _selectedMesh);
+                        DrawSelectedMesh3DBoundingBox(g, _viewportPanel.ClientSize, _selectedMesh);
                     }
                 }
 
@@ -2654,7 +2971,7 @@ namespace PaintLike.Teddy
                                 Vector3 oExt = (oMax - oMin) * 0.5f;
                                 float oRadius = Math.Clamp(MathF.Max(oExt.X, MathF.Max(oExt.Y, oExt.Z)), 80f, 340f);
                                 TeddyRenderer.DrawWorldCoordinateAxes3D(
-                                    e.Graphics, _viewportPanel.ClientSize, _camera,
+                                    g, _viewportPanel.ClientSize, _camera,
                                     isOverlayOnMesh: true,
                                     oOrigin, oRadius, (oMin, oMax),
                                     TeddyAxisDragHandle.None, grpList[0].LocalRotation,
@@ -2664,15 +2981,15 @@ namespace PaintLike.Teddy
                     }
 
                     // Vẽ hệ trục 3D đầy đủ cho hình đang chọn / đang phác thảo
-                    TeddyRenderer.DrawWorldCoordinateAxes3D(e.Graphics, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: false, axesOrigin, axesRadius, axesBounds, TeddyAxisDragHandle.None, axesRot);
-                    TeddyRenderer.DrawWorldCoordinateAxes3D(e.Graphics, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: true, axesOrigin, axesRadius, axesBounds, activeHighlight, axesRot);
-                    TeddyRenderer.DrawCornerAxisGizmo3D(e.Graphics, _viewportPanel.ClientSize, _camera, _currentMousePos, _isMouseInViewport, out _hoveredGizmoAxis, (axesBounds.HasValue || _hasManualAxisOverride) ? axesRot : (Quaternion?)null);
+                    TeddyRenderer.DrawWorldCoordinateAxes3D(g, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: false, axesOrigin, axesRadius, axesBounds, TeddyAxisDragHandle.None, axesRot);
+                    TeddyRenderer.DrawWorldCoordinateAxes3D(g, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: true, axesOrigin, axesRadius, axesBounds, activeHighlight, axesRot);
+                    TeddyRenderer.DrawCornerAxisGizmo3D(g, _viewportPanel.ClientSize, _camera, _currentMousePos, _isMouseInViewport, out _hoveredGizmoAxis, (axesBounds.HasValue || _hasManualAxisOverride) ? axesRot : (Quaternion?)null);
                 }
             }
 
             // Vẽ đè toàn bộ Lớp Phác Thảo 2D (các nét nháp 2D + nét đang kéo + tẩy 2D) lên trên cùng khung nhìn 3D
             _sketchLayer.RenderOverlay(
-                e.Graphics,
+                g,
                 (_isDrawingStroke && _sketchToolMode == Sketch2DToolMode.DrawStroke) ? _activeStroke : null,
                 _surfacePaintColor,
                 _sketchToolMode,
@@ -2688,7 +3005,7 @@ namespace PaintLike.Teddy
             {
                 TeddyMesh? benchMesh = _selectedMesh ?? (_sceneMeshes.Count > 0 ? _sceneMeshes[_sceneMeshes.Count - 1] : null);
                 TeddyRenderer.DrawBenchmarkOverlayCard(
-                    e.Graphics,
+                    g,
                     _viewportPanel.ClientSize,
                     benchMesh,
                     _sceneMeshes.Count,
@@ -2730,10 +3047,7 @@ namespace PaintLike.Teddy
             _sketchToolMode = Sketch2DToolMode.DrawStroke;
             _activeCutPattern = TeddyCutPattern.Freehand;
             _algorithmStepView = TeddyAlgorithmStepView.Final3DModel;
-            foreach (var kvp in _stepViewButtons)
-            {
-                UITheme.SetButtonSelected(kvp.Value, kvp.Key == TeddyAlgorithmStepView.Final3DModel);
-            }
+            _floatingSubMenu?.Invalidate();
 
             List<PointF> sampleStroke = TeddyMeshOptimizer.CreatePaperSampleStroke(presetKey, vp);
             _sketchLayer.AddPresetStroke(sampleStroke, presetColor, presetColor, presetKey, displayName, vp);
@@ -2757,10 +3071,8 @@ namespace PaintLike.Teddy
             }
 
             _algorithmStepView = step;
-            foreach (var kvp in _stepViewButtons)
-            {
-                UITheme.SetButtonSelected(kvp.Value, kvp.Key == step);
-            }
+            _floatingRightClickToolbar?.Invalidate();
+            _floatingSubMenu?.Invalidate();
             _viewportPanel?.Invalidate();
         }
 
@@ -3346,10 +3658,7 @@ namespace PaintLike.Teddy
         {
             UITheme.SetButtonSelected(_btnToolDraw2D, _sketchToolMode == Sketch2DToolMode.DrawStroke);
             UITheme.SetButtonSelected(_btnToolErase2D, _sketchToolMode == Sketch2DToolMode.EraseStroke);
-            if (_btnPopupMove3D != null)
-            {
-                UITheme.SetButtonSelected(_btnPopupMove3D, _sketchToolMode == Sketch2DToolMode.Move3DMesh);
-            }
+            _floatingRightClickToolbar?.Invalidate();
             if (_viewportPanel != null)
             {
                 _viewportPanel.Cursor = GetDefaultModeCursor();
@@ -4230,6 +4539,611 @@ namespace PaintLike.Teddy
                 catch (Exception ex)
                 {
                     MessageBox.Show($"Lỗi khi xuất ảnh PNG:\n{ex.Message}", "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        // =========================================================================
+        // THÀNH PHẦN GIAO DIỆN MENU CHUỘT PHẢI CHUẨN WINDOWS 11 (FLUENT ACRYLIC FLYOUT)
+        // =========================================================================
+
+        private sealed class Win11QuickCommand
+        {
+            public IconType Icon { get; init; } = IconType.None;
+            public string TextGlyph { get; init; } = "";
+            public string Tooltip { get; init; } = "";
+            public bool IsRightAligned { get; init; } = false;
+            public bool IsDanger { get; init; } = false;
+            public Func<bool>? IsActive { get; init; }
+            public Func<bool>? IsEnabled { get; init; }
+            public Action? OnClick { get; init; }
+        }
+
+        private sealed class Win11MenuItem
+        {
+            public bool IsSeparator { get; init; } = false;
+            public IconType Icon { get; init; } = IconType.None;
+            public Color? CustomIconColor { get; init; }
+            public string Label { get; init; } = "";
+            public string Shortcut { get; init; } = "";
+            public string Tooltip { get; init; } = "";
+            public bool IsPrimaryBold { get; init; } = false;
+            public bool DismissOnExecute { get; init; } = true;
+            public Func<bool>? IsChecked { get; init; }
+            public Action? OnClick { get; init; }
+            public List<Win11MenuItem>? SubItems { get; init; }
+
+            public static Win11MenuItem Separator() => new Win11MenuItem { IsSeparator = true };
+        }
+
+        private sealed class Win11MenuFlyoutControl : Control
+        {
+            public const int ShadowLeft = 10;
+            public const int ShadowTop = 8;
+            public const int ShadowRight = 10;
+            public const int ShadowBottom = 12;
+
+            private const int CommandBarHeight = 36;
+            private const int RowHeight = 28;
+            private const int SeparatorHeight = 7;
+            private const int InnerPadY = 5;
+
+            private int _cardWidth;
+            private int _cardHeight;
+            private readonly List<Win11QuickCommand> _quickCommands;
+            private List<Win11MenuItem> _items;
+            private readonly List<Rectangle> _quickRects = new List<Rectangle>();
+            private readonly List<Rectangle> _itemRects = new List<Rectangle>();
+            private readonly Func<Bitmap?> _backdropProvider;
+            private readonly ToolTip? _toolTip;
+
+            private int _hoveredQuickIdx = -1;
+            private int _pressedQuickIdx = -1;
+            private int _hoveredItemIdx = -1;
+            private int _pressedItemIdx = -1;
+            private string _lastTooltip = "";
+
+            private bool _isMouseDownInCommandBar = false;
+            private bool _isDraggingHeader = false;
+            private Point _dragStartScreen = Point.Empty;
+            private Point _lastDragScreen = Point.Empty;
+
+            public int CardWidth => _cardWidth;
+            public int CardHeight => _cardHeight;
+            public int ActiveSubmenuParentIndex { get; set; } = -1;
+            public Win11MenuFlyoutControl? UnderlaySibling { get; set; }
+            public Rectangle CardRectLocal => new Rectangle(ShadowLeft, ShadowTop, _cardWidth, _cardHeight);
+            public Rectangle CardBoundsInParent => new Rectangle(Left + ShadowLeft, Top + ShadowTop, _cardWidth, _cardHeight);
+
+            public event Action<int, Win11MenuItem?, int>? SubmenuHoverRequested;
+            public event Action<Point>? MenuDragged;
+            public event Action? MouseEnteredFlyout;
+
+            public Win11MenuFlyoutControl(
+                int cardWidth,
+                List<Win11QuickCommand>? quickCommands,
+                List<Win11MenuItem> items,
+                Func<Bitmap?> backdropProvider,
+                ToolTip? toolTip)
+            {
+                SetStyle(
+                    ControlStyles.UserPaint |
+                    ControlStyles.AllPaintingInWmPaint |
+                    ControlStyles.OptimizedDoubleBuffer |
+                    ControlStyles.ResizeRedraw,
+                    true);
+                TabStop = false;
+                Cursor = Cursors.Default;
+
+                _cardWidth = cardWidth;
+                _quickCommands = quickCommands ?? new List<Win11QuickCommand>();
+                _items = items;
+                _backdropProvider = backdropProvider;
+                _toolTip = toolTip;
+
+                RebuildLayout();
+            }
+
+            public void ConfigureItems(int cardWidth, List<Win11MenuItem> items)
+            {
+                _cardWidth = cardWidth;
+                _items = items;
+                ResetHoverState();
+                RebuildLayout();
+            }
+
+            public void ResetHoverState()
+            {
+                _hoveredQuickIdx = -1;
+                _pressedQuickIdx = -1;
+                _hoveredItemIdx = -1;
+                _pressedItemIdx = -1;
+                _isMouseDownInCommandBar = false;
+                _isDraggingHeader = false;
+            }
+
+            private void RebuildLayout()
+            {
+                _quickRects.Clear();
+                _itemRects.Clear();
+
+                int curY = ShadowTop + InnerPadY;
+
+                if (_quickCommands.Count > 0)
+                {
+                    int leftX = ShadowLeft + 6;
+                    int rightX = ShadowLeft + _cardWidth - 6;
+
+                    // Duyệt lệnh bên phải trước (từ phải sang trái) để neo chuẩn [✕] và [Ghim]
+                    var rightIndices = new List<int>();
+                    for (int i = 0; i < _quickCommands.Count; i++)
+                    {
+                        if (_quickCommands[i].IsRightAligned) rightIndices.Add(i);
+                    }
+
+                    var tempRects = new Rectangle[_quickCommands.Count];
+                    for (int r = rightIndices.Count - 1; r >= 0; r--)
+                    {
+                        int idx = rightIndices[r];
+                        rightX -= 28;
+                        tempRects[idx] = new Rectangle(rightX, curY + 2, 28, 28);
+                        rightX -= 2;
+                    }
+
+                    for (int i = 0; i < _quickCommands.Count; i++)
+                    {
+                        if (_quickCommands[i].IsRightAligned) continue;
+                        tempRects[i] = new Rectangle(leftX, curY + 2, 30, 28);
+                        leftX += 32;
+                    }
+
+                    _quickRects.AddRange(tempRects);
+                    curY += CommandBarHeight + 5;
+                }
+
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    if (_items[i].IsSeparator)
+                    {
+                        _itemRects.Add(new Rectangle(ShadowLeft, curY, _cardWidth, SeparatorHeight));
+                        curY += SeparatorHeight;
+                    }
+                    else
+                    {
+                        _itemRects.Add(new Rectangle(ShadowLeft, curY, _cardWidth, RowHeight));
+                        curY += RowHeight;
+                    }
+                }
+
+                curY += InnerPadY;
+                _cardHeight = curY - ShadowTop;
+                Size = new Size(_cardWidth + ShadowLeft + ShadowRight, _cardHeight + ShadowTop + ShadowBottom);
+            }
+
+            protected override void OnMouseEnter(EventArgs e)
+            {
+                base.OnMouseEnter(e);
+                MouseEnteredFlyout?.Invoke();
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+
+                if (_isMouseDownInCommandBar && e.Button == MouseButtons.Left)
+                {
+                    Point scr = PointToScreen(e.Location);
+                    if (!_isDraggingHeader &&
+                        (Math.Abs(scr.X - _dragStartScreen.X) > 4 || Math.Abs(scr.Y - _dragStartScreen.Y) > 4))
+                    {
+                        _isDraggingHeader = true;
+                        _pressedQuickIdx = -1;
+                        Cursor = Cursors.SizeAll;
+                    }
+
+                    if (_isDraggingHeader)
+                    {
+                        Point delta = new Point(scr.X - _lastDragScreen.X, scr.Y - _lastDragScreen.Y);
+                        _lastDragScreen = scr;
+                        if (delta.X != 0 || delta.Y != 0)
+                        {
+                            MenuDragged?.Invoke(delta);
+                        }
+                        return;
+                    }
+                }
+
+                int nextQuick = -1;
+                for (int i = 0; i < _quickRects.Count; i++)
+                {
+                    if (_quickRects[i].Contains(e.Location))
+                    {
+                        nextQuick = i;
+                        break;
+                    }
+                }
+
+                int nextItem = -1;
+                if (nextQuick < 0)
+                {
+                    for (int i = 0; i < _itemRects.Count; i++)
+                    {
+                        if (!_items[i].IsSeparator && _itemRects[i].Contains(e.Location))
+                        {
+                            nextItem = i;
+                            break;
+                        }
+                    }
+                }
+
+                string tip = "";
+                if (nextQuick >= 0) tip = _quickCommands[nextQuick].Tooltip;
+                else if (nextItem >= 0) tip = _items[nextItem].Tooltip;
+
+                if (_toolTip != null && tip != _lastTooltip)
+                {
+                    _lastTooltip = tip;
+                    _toolTip.SetToolTip(this, tip);
+                }
+
+                Cursor = (nextQuick >= 0 || nextItem >= 0) ? Cursors.Hand : Cursors.Default;
+
+                if (nextQuick != _hoveredQuickIdx || nextItem != _hoveredItemIdx)
+                {
+                    int prevItem = _hoveredItemIdx;
+                    _hoveredQuickIdx = nextQuick;
+                    _hoveredItemIdx = nextItem;
+                    Invalidate();
+
+                    if (nextItem != prevItem)
+                    {
+                        if (nextItem >= 0)
+                        {
+                            SubmenuHoverRequested?.Invoke(nextItem, _items[nextItem], _itemRects[nextItem].Top);
+                        }
+                        else if (nextQuick >= 0)
+                        {
+                            SubmenuHoverRequested?.Invoke(-1, null, 0);
+                        }
+                    }
+                }
+            }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                base.OnMouseLeave(e);
+                if (!_isDraggingHeader)
+                {
+                    _hoveredQuickIdx = -1;
+                    _pressedQuickIdx = -1;
+                    _hoveredItemIdx = -1;
+                    _pressedItemIdx = -1;
+                    Cursor = Cursors.Default;
+                    Invalidate();
+                }
+            }
+
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                base.OnMouseDown(e);
+                if (e.Button != MouseButtons.Left) return;
+
+                Rectangle cmdBarArea = _quickCommands.Count > 0
+                    ? new Rectangle(ShadowLeft, ShadowTop, _cardWidth, InnerPadY + CommandBarHeight + 2)
+                    : Rectangle.Empty;
+
+                if (cmdBarArea.Contains(e.Location))
+                {
+                    _isMouseDownInCommandBar = true;
+                    _isDraggingHeader = false;
+                    _dragStartScreen = PointToScreen(e.Location);
+                    _lastDragScreen = _dragStartScreen;
+                }
+
+                if (_hoveredQuickIdx >= 0)
+                {
+                    var qc = _quickCommands[_hoveredQuickIdx];
+                    if (qc.IsEnabled == null || qc.IsEnabled())
+                    {
+                        _pressedQuickIdx = _hoveredQuickIdx;
+                        Invalidate();
+                    }
+                    return;
+                }
+
+                if (_hoveredItemIdx >= 0)
+                {
+                    _pressedItemIdx = _hoveredItemIdx;
+                    Invalidate();
+                }
+            }
+
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                base.OnMouseUp(e);
+                if (e.Button != MouseButtons.Left) return;
+
+                bool wasDragging = _isDraggingHeader;
+                _isMouseDownInCommandBar = false;
+                _isDraggingHeader = false;
+                Cursor = (_hoveredQuickIdx >= 0 || _hoveredItemIdx >= 0) ? Cursors.Hand : Cursors.Default;
+
+                int pq = _pressedQuickIdx;
+                int pi = _pressedItemIdx;
+                _pressedQuickIdx = -1;
+                _pressedItemIdx = -1;
+                Invalidate();
+
+                if (wasDragging) return;
+
+                if (pq >= 0 && pq == _hoveredQuickIdx)
+                {
+                    var qc = _quickCommands[pq];
+                    if (qc.IsEnabled == null || qc.IsEnabled())
+                    {
+                        qc.OnClick?.Invoke();
+                    }
+                    return;
+                }
+
+                if (pi >= 0 && pi == _hoveredItemIdx)
+                {
+                    var item = _items[pi];
+                    if (item.SubItems != null && item.SubItems.Count > 0)
+                    {
+                        SubmenuHoverRequested?.Invoke(pi, item, _itemRects[pi].Top);
+                    }
+                    else
+                    {
+                        item.OnClick?.Invoke();
+                    }
+                }
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+                // 1. Vẽ lớp nền từ khung hình 3D thực tế bên dưới để góc bo tròn 8px & bóng đổ hòa quyện hoàn hảo
+                g.Clear(UITheme.BgWorkspace);
+                Bitmap? backdrop = _backdropProvider();
+                if (backdrop != null)
+                {
+                    Rectangle srcRect = new Rectangle(Left, Top, Width, Height);
+                    Rectangle clippedSrc = Rectangle.Intersect(srcRect, new Rectangle(0, 0, backdrop.Width, backdrop.Height));
+                    if (clippedSrc.Width > 0 && clippedSrc.Height > 0)
+                    {
+                        Rectangle dstRect = new Rectangle(
+                            clippedSrc.X - Left,
+                            clippedSrc.Y - Top,
+                            clippedSrc.Width,
+                            clippedSrc.Height);
+                        g.DrawImage(backdrop, dstRect, clippedSrc, GraphicsUnit.Pixel);
+                    }
+                }
+
+                // 1b. Nếu đây là menu con mở chồng nhẹ phần bóng đổ lên mép menu chính, chỉ vẽ phần khung thẻ & viền menu chính tại tọa độ dịch thực
+                if (UnderlaySibling != null && UnderlaySibling.Bounds.IntersectsWith(Bounds))
+                {
+                    Rectangle siblingCardInLocal = new Rectangle(
+                        UnderlaySibling.Left - Left + ShadowLeft,
+                        UnderlaySibling.Top - Top + ShadowTop,
+                        UnderlaySibling.CardWidth,
+                        UnderlaySibling.CardHeight);
+                    UITheme.DrawWin11AcrylicCard(g, siblingCardInLocal);
+                }
+
+                // 1c. Hiệu ứng làm mờ kính Acrylic thực thụ (Frosted Blur) bên trong mặt thẻ bo góc 8px
+                Rectangle cardRect = CardRectLocal;
+                if (backdrop != null && cardRect.Width > 12 && cardRect.Height > 12)
+                {
+                    Rectangle cardInVp = new Rectangle(Left + cardRect.X, Top + cardRect.Y, cardRect.Width, cardRect.Height);
+                    Rectangle validVp = Rectangle.Intersect(cardInVp, new Rectangle(0, 0, backdrop.Width, backdrop.Height));
+                    if (validVp.Width > 8 && validVp.Height > 8)
+                    {
+                        int blurW = Math.Max(4, validVp.Width / 7);
+                        int blurH = Math.Max(4, validVp.Height / 7);
+                        using Bitmap tinyBlur = new Bitmap(blurW, blurH, PixelFormat.Format32bppPArgb);
+                        using (Graphics bg = Graphics.FromImage(tinyBlur))
+                        {
+                            bg.InterpolationMode = InterpolationMode.Bilinear;
+                            bg.DrawImage(backdrop, new Rectangle(0, 0, blurW, blurH), validVp, GraphicsUnit.Pixel);
+                        }
+
+                        using GraphicsPath clipCard = UITheme.CreateRoundedRect(cardRect, 8);
+                        Region oldClip = g.Clip;
+                        InterpolationMode oldInterp = g.InterpolationMode;
+                        PixelOffsetMode oldOffset = g.PixelOffsetMode;
+                        g.SetClip(clipCard, CombineMode.Intersect);
+                        g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                        g.PixelOffsetMode = PixelOffsetMode.Half;
+                        Rectangle blurDst = new Rectangle(
+                            validVp.X - Left,
+                            validVp.Y - Top,
+                            validVp.Width,
+                            validVp.Height);
+                        g.DrawImage(tinyBlur, blurDst, new Rectangle(0, 0, blurW, blurH), GraphicsUnit.Pixel);
+                        g.PixelOffsetMode = oldOffset;
+                        g.InterpolationMode = oldInterp;
+                        g.Clip = oldClip;
+                    }
+                }
+
+                // 2. Vẽ mặt thẻ kính mờ Acrylic + bóng đổ đa lớp chuẩn Windows 11
+                UITheme.DrawWin11AcrylicCard(g, cardRect);
+
+                // 3. Vẽ thanh biểu tượng tác vụ nhanh trên đỉnh (Top Command Bar chuẩn Windows 11)
+                if (_quickCommands.Count > 0)
+                {
+                    int firstRightLeft = cardRect.Right;
+                    for (int i = 0; i < _quickCommands.Count; i++)
+                    {
+                        var qc = _quickCommands[i];
+                        Rectangle qr = _quickRects[i];
+                        if (qc.IsRightAligned && qr.Left < firstRightLeft)
+                            firstRightLeft = qr.Left;
+
+                        bool enabled = qc.IsEnabled == null || qc.IsEnabled();
+                        bool active = qc.IsActive != null && qc.IsActive();
+                        bool hovered = enabled && i == _hoveredQuickIdx;
+                        bool pressed = enabled && i == _pressedQuickIdx;
+
+                        if (active || hovered || pressed)
+                        {
+                            Color pillCol;
+                            if (qc.IsDanger && (hovered || pressed))
+                                pillCol = pressed ? Color.FromArgb(254, 205, 211) : Color.FromArgb(255, 228, 230);
+                            else if (active)
+                                pillCol = hovered ? Color.FromArgb(208, 219, 254) : Color.FromArgb(224, 231, 255);
+                            else
+                                pillCol = pressed ? Color.FromArgb(219, 228, 244) : Color.FromArgb(232, 238, 249);
+
+                            using GraphicsPath qPath = UITheme.CreateRoundedRect(qr, 5);
+                            using SolidBrush qBrush = new SolidBrush(pillCol);
+                            g.FillPath(qBrush, qPath);
+                        }
+
+                        if (active)
+                        {
+                            Rectangle bar = new Rectangle(qr.X + (qr.Width - 12) / 2, qr.Bottom - 3, 12, 2);
+                            using SolidBrush bBar = new SolidBrush(UITheme.AccentPrimary);
+                            g.FillRectangle(bBar, bar);
+                        }
+
+                        Color iconCol = !enabled
+                            ? Color.FromArgb(165, 178, 196)
+                            : (qc.IsDanger && hovered
+                                ? UITheme.AccentDanger
+                                : (active ? UITheme.IconSelected : UITheme.IconDefault));
+
+                        if (!string.IsNullOrEmpty(qc.TextGlyph))
+                        {
+                            float cx = qr.X + qr.Width * 0.5f;
+                            float cy = qr.Y + qr.Height * 0.5f;
+                            using Pen xPen = new Pen(iconCol, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                            g.DrawLine(xPen, cx - 4.2f, cy - 4.2f, cx + 4.2f, cy + 4.2f);
+                            g.DrawLine(xPen, cx + 4.2f, cy - 4.2f, cx - 4.2f, cy + 4.2f);
+                        }
+                        else
+                        {
+                            Rectangle ir = new Rectangle(qr.X + (qr.Width - 16) / 2, qr.Y + (qr.Height - 16) / 2, 16, 16);
+                            UITheme.DrawIcon(g, qc.Icon, ir, iconCol, 1.65f);
+                        }
+                    }
+
+                    if (firstRightLeft < cardRect.Right)
+                    {
+                        int vLineX = firstRightLeft - 5;
+                        int vLineTop = cardRect.Y + InnerPadY + 8;
+                        using Pen vDiv = new Pen(Color.FromArgb(216, 224, 236), 1f);
+                        g.DrawLine(vDiv, vLineX, vLineTop, vLineX, vLineTop + 16);
+                    }
+
+                    int cmdBottomY = cardRect.Y + InnerPadY + CommandBarHeight + 2;
+                    using Pen cmdDiv = new Pen(Color.FromArgb(222, 228, 238), 1f);
+                    g.DrawLine(cmdDiv, cardRect.X + 1, cmdBottomY, cardRect.Right - 2, cmdBottomY);
+                }
+
+                // 4. Vẽ danh sách mục chọn dọc chuẩn Windows 11 MenuFlyoutItem
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    var item = _items[i];
+                    Rectangle rowRect = _itemRects[i];
+
+                    if (item.IsSeparator)
+                    {
+                        int sepY = rowRect.Y + rowRect.Height / 2;
+                        using Pen sepPen = new Pen(Color.FromArgb(224, 230, 240), 1f);
+                        g.DrawLine(sepPen, cardRect.X + 12, sepY, cardRect.Right - 12, sepY);
+                        continue;
+                    }
+
+                    bool isChecked = item.IsChecked != null && item.IsChecked();
+                    bool isHovered = (i == _hoveredItemIdx) || (i == ActiveSubmenuParentIndex);
+                    bool isPressed = (i == _pressedItemIdx);
+
+                    Rectangle pillRect = new Rectangle(rowRect.X + 5, rowRect.Y + 1, rowRect.Width - 10, rowRect.Height - 2);
+                    if (isChecked || isHovered || isPressed)
+                    {
+                        Color rowFill;
+                        if (isPressed)
+                            rowFill = Color.FromArgb(220, 229, 246);
+                        else if (isChecked && isHovered)
+                            rowFill = Color.FromArgb(224, 232, 254);
+                        else if (isChecked)
+                            rowFill = Color.FromArgb(236, 241, 255);
+                        else
+                            rowFill = Color.FromArgb(234, 239, 249);
+
+                        using GraphicsPath pillPath = UITheme.CreateRoundedRect(pillRect, 5);
+                        using SolidBrush pillBrush = new SolidBrush(rowFill);
+                        g.FillPath(pillBrush, pillPath);
+                    }
+
+                    // Thanh dọc Indigo 3×14px bên trái chuẩn WinUI 3 khi mục đang kích hoạt
+                    if (isChecked)
+                    {
+                        Rectangle accentBar = new Rectangle(pillRect.X + 2, pillRect.Y + (pillRect.Height - 14) / 2, 3, 14);
+                        using GraphicsPath barPath = UITheme.CreateRoundedRect(accentBar, 2);
+                        using SolidBrush barBrush = new SolidBrush(UITheme.AccentPrimary);
+                        g.FillPath(barBrush, barPath);
+                    }
+
+                    if (item.Icon != IconType.None)
+                    {
+                        Color icCol = item.CustomIconColor ?? (isChecked ? UITheme.IconSelected : UITheme.IconDefault);
+                        Rectangle iconRect = new Rectangle(rowRect.X + 14, rowRect.Y + (rowRect.Height - 16) / 2, 16, 16);
+                        UITheme.DrawIcon(g, item.Icon, iconRect, icCol, 1.65f);
+                    }
+
+                    bool hasSub = item.SubItems != null && item.SubItems.Count > 0;
+                    int rightReserve = hasSub ? 28 : (!string.IsNullOrEmpty(item.Shortcut) ? 74 : 12);
+
+                    Rectangle labelRect = new Rectangle(
+                        rowRect.X + 38,
+                        rowRect.Y,
+                        Math.Max(40, rowRect.Width - 38 - rightReserve),
+                        rowRect.Height);
+
+                    Color textCol = item.IsPrimaryBold
+                        ? UITheme.AccentPrimaryHover
+                        : (isChecked ? UITheme.IconSelected : Color.FromArgb(24, 42, 70));
+                    Font itemFont = item.IsPrimaryBold ? UITheme.FontWin11MenuBold : UITheme.FontWin11Menu;
+
+                    TextRenderer.DrawText(
+                        g,
+                        item.Label,
+                        itemFont,
+                        labelRect,
+                        textCol,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+
+                    if (hasSub)
+                    {
+                        float cx = rowRect.Right - 16f;
+                        float cy = rowRect.Y + rowRect.Height * 0.5f;
+                        Color chevCol = isHovered ? UITheme.AccentPrimary : Color.FromArgb(100, 116, 139);
+                        using Pen chevPen = new Pen(chevCol, 1.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+                        g.DrawLines(chevPen, new[]
+                        {
+                            new PointF(cx - 2f, cy - 4.2f),
+                            new PointF(cx + 2.2f, cy),
+                            new PointF(cx - 2f, cy + 4.2f)
+                        });
+                    }
+                    else if (!string.IsNullOrEmpty(item.Shortcut))
+                    {
+                        Rectangle scRect = new Rectangle(rowRect.Right - 78, rowRect.Y, 65, rowRect.Height);
+                        TextRenderer.DrawText(
+                            g,
+                            item.Shortcut,
+                            UITheme.FontWin11Shortcut,
+                            scRect,
+                            Color.FromArgb(100, 116, 139),
+                            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    }
                 }
             }
         }

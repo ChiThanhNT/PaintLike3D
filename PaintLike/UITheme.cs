@@ -53,7 +53,11 @@ namespace PaintLike
         Scissors,
         SplitMesh,
         Axes3D,
-        Convert3DTo2D
+        Convert3DTo2D,
+        Pin,
+        Move4Way,
+        CloseLoop,
+        Benchmark
     }
 
     public enum ButtonVariant
@@ -119,6 +123,9 @@ namespace PaintLike
         public static readonly Font FontBodyBold = new Font("Segoe UI", 8.75F, FontStyle.Bold);
         public static readonly Font FontSmall = new Font("Segoe UI", 7.75F, FontStyle.Regular);
         public static readonly Font FontSmallBold = new Font("Segoe UI", 7.75F, FontStyle.Bold);
+        public static readonly Font FontWin11Menu = new Font("Segoe UI", 9.0F, FontStyle.Regular);
+        public static readonly Font FontWin11MenuBold = new Font("Segoe UI", 9.0F, FontStyle.Bold);
+        public static readonly Font FontWin11Shortcut = new Font("Segoe UI", 8.0F, FontStyle.Regular);
         public static readonly Font FontMono = new Font("Consolas", 8.75F, FontStyle.Regular);
         public static readonly Font FontMonoBold = new Font("Consolas", 8.75F, FontStyle.Bold);
 
@@ -896,6 +903,113 @@ namespace PaintLike
                         };
                         g.DrawLines(pen, flat2D);
                         break;
+
+                    case IconType.ColorPalette:
+                        g.DrawArc(pen, x + 1f, y + 1f, w - 2f, h - 2f, 130, 290);
+                        g.DrawBezier(pen,
+                            new PointF(x + w * 0.78f, y + h * 0.65f),
+                            new PointF(x + w * 0.48f, y + h * 0.62f),
+                            new PointF(x + w * 0.56f, y + h * 0.94f),
+                            new PointF(x + w * 0.30f, y + h * 0.88f));
+                        g.FillEllipse(brush, x + w * 0.27f, y + h * 0.28f, 2.6f, 2.6f);
+                        g.FillEllipse(brush, cx - 1.2f, y + h * 0.19f, 2.6f, 2.6f);
+                        g.FillEllipse(brush, x + w * 0.66f, y + h * 0.32f, 2.6f, 2.6f);
+                        break;
+
+                    case IconType.Pin:
+                        g.DrawLine(pen, x + w * 0.28f, y + 2f, x + w * 0.72f, y + 2f);
+                        PointF[] pinBody = new PointF[]
+                        {
+                            new PointF(x + w * 0.34f, y + 2f),
+                            new PointF(x + w * 0.66f, y + 2f),
+                            new PointF(x + w * 0.78f, y + h * 0.58f),
+                            new PointF(x + w * 0.22f, y + h * 0.58f)
+                        };
+                        g.DrawPolygon(pen, pinBody);
+                        g.DrawLine(pen, cx, y + h * 0.58f, cx, y + h - 1.5f);
+                        break;
+
+                    case IconType.Move4Way:
+                        g.DrawLine(pen, cx, y + 1.5f, cx, y + h - 1.5f);
+                        g.DrawLine(pen, x + 1.5f, cy, x + w - 1.5f, cy);
+                        g.DrawLines(pen, new[] { new PointF(cx - 2.4f, y + 4f), new PointF(cx, y + 1.5f), new PointF(cx + 2.4f, y + 4f) });
+                        g.DrawLines(pen, new[] { new PointF(cx - 2.4f, y + h - 4f), new PointF(cx, y + h - 1.5f), new PointF(cx + 2.4f, y + h - 4f) });
+                        g.DrawLines(pen, new[] { new PointF(x + 4f, cy - 2.4f), new PointF(x + 1.5f, cy), new PointF(x + 4f, cy + 2.4f) });
+                        g.DrawLines(pen, new[] { new PointF(x + w - 4f, cy - 2.4f), new PointF(x + w - 1.5f, cy), new PointF(x + w - 4f, cy + 2.4f) });
+                        break;
+
+                    case IconType.CloseLoop:
+                        g.DrawArc(pen, x + 1.5f, y + 2f, w - 3f, h - 4f, 30, 300);
+                        g.FillEllipse(brush, x + w - 4.8f, cy - 2.2f, 4.2f, 4.2f);
+                        break;
+
+                    case IconType.Benchmark:
+                        g.DrawLine(pen, x + 1.5f, y + h - 2f, x + w - 1.5f, y + h - 2f);
+                        g.DrawLine(pen, x + w * 0.26f, y + h - 2f, x + w * 0.26f, y + h * 0.55f);
+                        g.DrawLine(pen, cx, y + h - 2f, cx, y + h * 0.24f);
+                        g.DrawLine(pen, x + w * 0.74f, y + h - 2f, x + w * 0.74f, y + h * 0.40f);
+                        break;
+                }
+            }
+
+            g.SmoothingMode = oldMode;
+        }
+
+        public static void DrawWin11AcrylicCard(Graphics g, Rectangle cardRect)
+        {
+            SmoothingMode oldMode = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            // 1. Đổ bóng đa lớp mềm chuẩn Windows 11 Flyout (ambient + directional shadow)
+            int[] spread = { 8, 6, 4, 2, 1 };
+            int[] offsetY = { 4, 3, 2, 2, 1 };
+            int[] alphas = { 5, 9, 14, 20, 28 };
+            for (int i = 0; i < spread.Length; i++)
+            {
+                int s = spread[i];
+                Rectangle shRect = new Rectangle(
+                    cardRect.X - s,
+                    cardRect.Y - s + offsetY[i],
+                    cardRect.Width + s * 2,
+                    cardRect.Height + s * 2);
+                using GraphicsPath shPath = CreateRoundedRect(shRect, 8 + s);
+                using Pen shPen = new Pen(Color.FromArgb(alphas[i], 15, 23, 42), 2.2f);
+                g.DrawPath(shPen, shPath);
+            }
+
+            // 2. Bề mặt kính mờ Acrylic Light (kết hợp lớp Frosted Blur phía dưới tạo hiệu ứng kính mờ chuẩn Windows 11)
+            using (GraphicsPath cardPath = CreateRoundedRect(cardRect, 8))
+            {
+                using (SolidBrush acrylicBrush = new SolidBrush(Color.FromArgb(232, 249, 251, 254)))
+                {
+                    g.FillPath(acrylicBrush, cardPath);
+                }
+
+                Rectangle topSheen = new Rectangle(cardRect.X, cardRect.Y, cardRect.Width, Math.Min(42, cardRect.Height));
+                if (topSheen.Width > 0 && topSheen.Height > 0)
+                {
+                    using LinearGradientBrush sheenBrush = new LinearGradientBrush(
+                        topSheen,
+                        Color.FromArgb(120, 255, 255, 255),
+                        Color.FromArgb(0, 255, 255, 255),
+                        LinearGradientMode.Vertical);
+                    Region oldClip = g.Clip;
+                    g.SetClip(cardPath, CombineMode.Intersect);
+                    g.FillRectangle(sheenBrush, topSheen);
+                    g.Clip = oldClip;
+                }
+
+                // Viền sáng nội bộ (inner specular highlight) + viền ngoài mảnh chuẩn Fluent UI
+                Rectangle innerRect = new Rectangle(cardRect.X + 1, cardRect.Y + 1, cardRect.Width - 2, cardRect.Height - 2);
+                using (GraphicsPath innerPath = CreateRoundedRect(innerRect, 7))
+                using (Pen innerPen = new Pen(Color.FromArgb(190, 255, 255, 255), 1f))
+                {
+                    g.DrawPath(innerPen, innerPath);
+                }
+
+                using (Pen outerBorder = new Pen(Color.FromArgb(215, 196, 206, 220), 1f))
+                {
+                    g.DrawPath(outerBorder, cardPath);
                 }
             }
 
