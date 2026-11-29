@@ -24,6 +24,9 @@ namespace PaintLike.Teddy
         {
             public List<TeddyMesh> Meshes { get; set; } = new List<TeddyMesh>();
             public List<SketchStroke2D> SketchStrokes { get; set; } = new List<SketchStroke2D>();
+            public bool HasManualAxisOverride { get; set; } = false;
+            public Vector3 ManualAxisOriginWorld { get; set; } = Vector3.Zero;
+            public Quaternion ManualAxisRotation { get; set; } = Quaternion.Identity;
         }
 
         private readonly List<TeddyMesh> _sceneMeshes = new List<TeddyMesh>();
@@ -75,6 +78,17 @@ namespace PaintLike.Teddy
         private Point _lastRotateMousePos = Point.Empty;
         private readonly List<TeddyMesh> _rotatingTargetMeshes = new List<TeddyMesh>();
         private Vector3 _rotatingPivotWorld = Vector3.Zero;
+
+        // Trạng thái Nhập Thủ Công Trục Tọa Độ O(X, Y, Z) & Góc Xoay (Rx, Ry, Rz)
+        private bool _hasManualAxisOverride = false;
+        private Vector3 _manualAxisOriginWorld = Vector3.Zero;
+        private Quaternion _manualAxisRotation = Quaternion.Identity;
+        private bool _manualCoordOnlyAxes = false;
+        private bool _suppressManualCoordEvents = false;
+        private bool _manualCoordUserMovedPanel = false;
+        private bool _isDraggingManualCoordPanel = false;
+        private Point _manualCoordDragOffset = Point.Empty;
+        private DateTime _lastSpinUndoTime = DateTime.MinValue;
 
         // Trạng thái & Mẫu đường cắt 3D (Thẳng, Zíc-zắc, Cong, Lượn sóng, Bậc thang, Chữ V, Cắt tự do)
         private TeddyCutPattern _activeCutPattern = TeddyCutPattern.Freehand;
@@ -144,6 +158,18 @@ namespace PaintLike.Teddy
         private Button _btnApplyBezierSmooth3D = null!;
         private Button _btnApplyBend3D = null!;
         private Button _btnToolMove3D = null!;
+        private Button _btnManualCoords = null!;
+
+        // Bảng Nhập Thủ Công Tọa Độ Trục Oxyz & Góc Xoay
+        private Panel _manualCoordPanel = null!;
+        private Button _btnTargetShapeAndAxis = null!;
+        private Button _btnTargetAxisOnly = null!;
+        private NumericUpDown _numPosX = null!;
+        private NumericUpDown _numPosY = null!;
+        private NumericUpDown _numPosZ = null!;
+        private NumericUpDown _numRotX = null!;
+        private NumericUpDown _numRotY = null!;
+        private NumericUpDown _numRotZ = null!;
 
         public TeddyStudioDialog()
         {
@@ -159,12 +185,19 @@ namespace PaintLike.Teddy
             this.KeyPreview = true;
 
             InitializeStudioLayout();
+            this.Shown += (s, e) =>
+            {
+                if (!_manualCoordUserMovedPanel) PositionManualCoordPanelDefault();
+                SyncManualCoordInputsFromScene(force: true);
+            };
             UpdateStyleButtonSelection();
             UITheme.SetButtonSelected(_btnToggle3DAxes, _show3DAxes);
+            UITheme.SetButtonSelected(_btnManualCoords, _manualCoordPanel.Visible);
+            UpdateManualCoordTargetButtons();
             Update2DToolSelection();
             UpdateCutPatternToolbarState();
             UpdateDeleteButtonState();
-            UpdateStatus("Chế độ Phác thảo 2D: Kéo Chuột Trái vẽ nét 2D (Chuột Phải xoay 3D), sau đó bấm nút thuật toán 3D trên thanh công cụ để tạo/biến đổi khối!");
+            UpdateStatus("Chế độ Phác thảo 2D: Kéo Chuột Trái vẽ nét 2D (Chuột Phải xoay 3D), hoặc nhập trực tiếp tọa độ O(X, Y, Z) & Góc xoay ở khung góc phải!");
         }
 
         private void InitializeStudioLayout()
@@ -417,52 +450,56 @@ namespace PaintLike.Teddy
             Label lblRun3D = new Label
             {
                 AutoSize = true,
-                Location = new Point(10, 12),
+                Location = new Point(8, 12),
                 Font = UITheme.FontGroupHeader,
                 ForeColor = UITheme.AccentPrimary,
-                Text = "THUẬT TOÁN 3D:"
+                Text = "THUẬT TOÁN:"
             };
             _panelActionBar.Controls.Add(lblRun3D);
 
-            _btnApplyInflate3D = CreateRibbonButton(_panelActionBar, new Rectangle(112, 6, 108, 28), IconType.Cube3D, "Tạo Khối 3D", ButtonVariant.Primary,
+            _btnApplyInflate3D = CreateRibbonButton(_panelActionBar, new Rectangle(90, 6, 104, 28), IconType.Cube3D, "Tạo Khối 3D", ButtonVariant.Primary,
                 "Chuyển nét phác thảo 2D khép kín → Khối 3D (Mục 5.1: CDT + Pruning + Oval)");
             _btnApplyInflate3D.Click += (s, e) => ApplyInflate3DFromSketch();
 
-            _btnConvert3DTo2D = CreateRibbonButton(_panelActionBar, new Rectangle(224, 6, 92, 28), IconType.Convert3DTo2D, "3D → 2D", ButtonVariant.Accent,
+            _btnConvert3DTo2D = CreateRibbonButton(_panelActionBar, new Rectangle(197, 6, 86, 28), IconType.Convert3DTo2D, "3D → 2D", ButtonVariant.Accent,
                 "Chuyển khối 3D đang chọn về lại trạng thái hình vẽ phác thảo 2D (Phím D). Giữ Shift khi bấm (hoặc khi chưa chọn riêng khối nào) để chuyển TẤT CẢ khối 3D về 2D!");
             _btnConvert3DTo2D.Click += (s, e) => ApplyConvert3DTo2D();
 
-            _btnApplyPaint3D = CreateRibbonButton(_panelActionBar, new Rectangle(320, 6, 102, 28), IconType.Rename, "Dán Nét 3D", ButtonVariant.Default,
+            _btnApplyPaint3D = CreateRibbonButton(_panelActionBar, new Rectangle(286, 6, 96, 28), IconType.Rename, "Dán Nét 3D", ButtonVariant.Default,
                 "Chiếu nét 2D bám sát từng cạnh tam giác bề mặt 3D & chặn nếp gấp khuất (TV2-06); vẽ gạch zíc-zắc để xóa nét mặt trước; Shift+Click để tạo Gờ Sắc 3D (TV2-10)");
             _btnApplyPaint3D.Click += (s, e) => ApplySurfacePaintFromSketch();
 
-            _btnApplyFillColor3D = CreateRibbonButton(_panelActionBar, new Rectangle(426, 6, 100, 28), IconType.ColorPalette, "Tô Vùng 3D", ButtonVariant.Default,
+            _btnApplyFillColor3D = CreateRibbonButton(_panelActionBar, new Rectangle(385, 6, 94, 28), IconType.ColorPalette, "Tô Vùng 3D", ButtonVariant.Default,
                 "Tô màu các mặt tam giác bên trong Vòng chọn đỏ (hoặc nét khoanh 2D khép kín) bằng Màu bút (Phím F)");
             _btnApplyFillColor3D.Click += (s, e) => ApplyFillRegionFromSketch();
 
-            _btnApplyBaseRing3D = CreateRibbonButton(_panelActionBar, new Rectangle(530, 6, 108, 28), IconType.Circle, "Đặt Vòng Đế", ButtonVariant.Default,
+            _btnApplyBaseRing3D = CreateRibbonButton(_panelActionBar, new Rectangle(482, 6, 102, 28), IconType.Circle, "Đặt Vòng Đế", ButtonVariant.Default,
                 "Lấy nét 2D khép kín trên mặt khối → Chiếu thành Vòng Đế đỏ (ActiveBaseRing) để chuẩn bị Đùn/Khoét/Làm mượt");
             _btnApplyBaseRing3D.Click += (s, e) => ApplySetBaseRingFromSketch();
 
-            _btnApplyExtrude3D = CreateRibbonButton(_panelActionBar, new Rectangle(642, 6, 118, 28), IconType.Arrows, "Đùn / Khoét 3D", ButtonVariant.Accent,
+            _btnApplyExtrude3D = CreateRibbonButton(_panelActionBar, new Rectangle(587, 6, 108, 28), IconType.Arrows, "Đùn / Khoét", ButtonVariant.Accent,
                 "Từ Vòng Đế đỏ + nét vòm 2D → Đùn liền khối RMF (hoặc Khoét lõm 2 con trỏ - TV2-07). Giữ Shift khi bấm để Đùn thành khối rời!");
             _btnApplyExtrude3D.Click += (s, e) => ApplyExtrudeOrCavityFromSketch();
 
-            _btnApplyCut3D = CreateRibbonButton(_panelActionBar, new Rectangle(764, 6, 104, 28), IconType.Scissors, "Cắt Khối 3D", ButtonVariant.Danger,
+            _btnApplyCut3D = CreateRibbonButton(_panelActionBar, new Rectangle(698, 6, 98, 28), IconType.Scissors, "Cắt Khối 3D", ButtonVariant.Danger,
                 "Dùng đường cắt 2D trong bộ đệm (tự động nhận diện Cắt Xuyên hoặc Cắn Cục Bộ Hình 8) & đóng nắp Steiner-CDT (TV2-08)");
             _btnApplyCut3D.Click += (s, e) => ApplyCut3DFromSketch();
 
-            _btnApplyBezierSmooth3D = CreateRibbonButton(_panelActionBar, new Rectangle(872, 6, 120, 28), IconType.Filter, "Mượt Bezier 3D", ButtonVariant.Default,
+            _btnApplyBezierSmooth3D = CreateRibbonButton(_panelActionBar, new Rectangle(799, 6, 108, 28), IconType.Filter, "Mượt Bezier", ButtonVariant.Default,
                 "Xóa lỗ nhăn cũ & đắp lưới Steiner-CDT + vòm Cubic Bezier khớp tiếp tuyến mặt ngoài (TV2-09 Hình 10 & 21)");
             _btnApplyBezierSmooth3D.Click += (s, e) => ApplyBezierSmoothFromSketch();
 
-            _btnApplyBend3D = CreateRibbonButton(_panelActionBar, new Rectangle(996, 6, 104, 28), IconType.Bezier, "Uốn Khối 3D", ButtonVariant.Default,
+            _btnApplyBend3D = CreateRibbonButton(_panelActionBar, new Rectangle(910, 6, 98, 28), IconType.Bezier, "Uốn Khối 3D", ButtonVariant.Default,
                 "Hỗ trợ 1 nét (Auto-Spine Bend) hoặc 2 nét (Reference → Target) để uốn khối (TV2-10). Giữ Shift khi bấm để Xoắn 3D (Twist)!");
             _btnApplyBend3D.Click += (s, e) => ApplyBend3DFromSketch();
 
-            _btnToolMove3D = CreateRibbonButton(_panelActionBar, new Rectangle(1104, 6, 116, 28), IconType.Arrows, "Di Chuyển 3D", ButtonVariant.Default,
+            _btnToolMove3D = CreateRibbonButton(_panelActionBar, new Rectangle(1011, 6, 108, 28), IconType.Arrows, "Di Chuyển 3D", ButtonVariant.Default,
                 "Bật chế độ Di chuyển Khối 3D sang vị trí khác (Phím M). Hoặc nắm kéo trực tiếp tâm O / mũi tên trục X, Y, Z trên khối!");
             _btnToolMove3D.Click += (s, e) => ToggleMove3DMode();
+
+            _btnManualCoords = CreateRibbonButton(_panelActionBar, new Rectangle(1122, 6, 114, 28), IconType.Axes3D, "Nhập Tọa Độ", ButtonVariant.Default,
+                "Bật / Tắt bảng Nhập thủ công Tọa độ tâm O(X, Y, Z) và Góc xoay trục (Rx°, Ry°, Rz°) (Phím T hoặc nhấp đúp tâm O)");
+            _btnManualCoords.Click += (s, e) => ToggleManualCoordPanel();
 
             // =========================================================================
             // 1C. THANH MẪU BÀI BÁO & TRỰC QUAN HÓA TỪNG BƯỚC THUẬT TOÁN (HÌNH 13–15)
@@ -615,12 +652,291 @@ namespace PaintLike.Teddy
                 _viewportPanel.Invalidate();
             };
             this.MouseWheel += ViewportPanel_MouseWheel;
+            _viewportPanel.Resize += (s, e) =>
+            {
+                if (_manualCoordPanel != null && !_manualCoordUserMovedPanel)
+                {
+                    PositionManualCoordPanelDefault();
+                }
+            };
+
+            InitializeManualCoordinatePanel();
+            _viewportPanel.Controls.Add(_manualCoordPanel);
 
             this.Controls.Add(_viewportPanel);
             this.Controls.Add(_panelAlgoStepBar);
             this.Controls.Add(_panelActionBar);
             this.Controls.Add(_panelTopRibbon);
             this.Controls.Add(_panelStatusBar);
+        }
+
+        private void InitializeManualCoordinatePanel()
+        {
+            _manualCoordPanel = new Panel
+            {
+                Size = new Size(262, 194),
+                Location = new Point(980, 154),
+                BackColor = UITheme.BgRibbonGroup,
+                Visible = true
+            };
+            typeof(Panel).InvokeMember("DoubleBuffered",
+                System.Reflection.BindingFlags.SetProperty | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                null, _manualCoordPanel, new object[] { true });
+
+            _manualCoordPanel.Paint += (s, e) =>
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(UITheme.BgRibbonGroup);
+
+                TextRenderer.DrawText(g, "TỌA ĐỘ TÂM GỐC O (X, Y, Z):", UITheme.FontGroupHeader,
+                    new Point(8, 59), UITheme.TextSecondary);
+                TextRenderer.DrawText(g, "GÓC XOAY THEO TRỤC (Rx°, Ry°, Rz°):", UITheme.FontGroupHeader,
+                    new Point(8, 108), UITheme.TextSecondary);
+
+                using Pen borderPen = new Pen(UITheme.BorderFocus, 1.4f);
+                g.DrawRectangle(borderPen, 0, 0, _manualCoordPanel.Width - 1, _manualCoordPanel.Height - 1);
+            };
+
+            Panel header = new Panel
+            {
+                Bounds = new Rectangle(1, 1, 260, 26),
+                BackColor = UITheme.BgPanelHeader,
+                Cursor = Cursors.SizeAll
+            };
+            header.Paint += (s, e) =>
+            {
+                using Pen bottom = new Pen(UITheme.BorderDefault, 1f);
+                e.Graphics.DrawLine(bottom, 0, header.Height - 1, header.Width, header.Height - 1);
+            };
+
+            Label lblHeader = new Label
+            {
+                AutoSize = true,
+                Location = new Point(8, 5),
+                Font = UITheme.FontSmallBold,
+                ForeColor = UITheme.TextPrimary,
+                BackColor = Color.Transparent,
+                Cursor = Cursors.SizeAll,
+                Text = "📐 NHẬP THỦ CÔNG TRỤC TỌA ĐỘ"
+            };
+            header.Controls.Add(lblHeader);
+
+            void BindDrag(Control c)
+            {
+                c.MouseDown += (s, e) =>
+                {
+                    if (e.Button == MouseButtons.Left)
+                    {
+                        _isDraggingManualCoordPanel = true;
+                        _manualCoordDragOffset = c.PointToScreen(e.Location);
+                        _manualCoordDragOffset = new Point(
+                            _manualCoordDragOffset.X - _manualCoordPanel.Left,
+                            _manualCoordDragOffset.Y - _manualCoordPanel.Top);
+                    }
+                };
+                c.MouseMove += (s, e) =>
+                {
+                    if (_isDraggingManualCoordPanel && e.Button == MouseButtons.Left)
+                    {
+                        Point scr = c.PointToScreen(e.Location);
+                        int nx = Math.Clamp(scr.X - _manualCoordDragOffset.X, 6, Math.Max(6, _viewportPanel.ClientSize.Width - _manualCoordPanel.Width - 6));
+                        int ny = Math.Clamp(scr.Y - _manualCoordDragOffset.Y, 6, Math.Max(6, _viewportPanel.ClientSize.Height - _manualCoordPanel.Height - 6));
+                        _manualCoordPanel.Location = new Point(nx, ny);
+                        _manualCoordUserMovedPanel = true;
+                    }
+                };
+                c.MouseUp += (s, e) => { _isDraggingManualCoordPanel = false; };
+            }
+            BindDrag(header);
+            BindDrag(lblHeader);
+
+            Button btnClose = CreateRibbonButton(header, new Rectangle(233, 2, 24, 22), IconType.None, "✕", ButtonVariant.Default,
+                "Ẩn bảng nhập tọa độ (Bấm [Nhập Tọa Độ] hoặc phím T để mở lại)");
+            btnClose.Click += (s, e) => ToggleManualCoordPanel();
+            _manualCoordPanel.Controls.Add(header);
+
+            _btnTargetShapeAndAxis = CreateRibbonButton(_manualCoordPanel, new Rectangle(8, 31, 121, 23), IconType.Cube3D, "Hình & Trục", ButtonVariant.Default,
+                "Nhập số để dời / xoay đồng thời cả Hình đang chọn và Hệ trục 3D");
+            _btnTargetShapeAndAxis.Click += (s, e) =>
+            {
+                _manualCoordOnlyAxes = false;
+                UpdateManualCoordTargetButtons();
+                SyncManualCoordInputsFromScene(force: true);
+                UpdateStatus("Chế độ nhập tọa độ [Hình & Trục]: Nhập X, Y, Z và Góc xoay để dời/xoay trực tiếp hình đang chọn.");
+            };
+
+            _btnTargetAxisOnly = CreateRibbonButton(_manualCoordPanel, new Rectangle(133, 31, 121, 23), IconType.Axes3D, "Chỉ Hệ Trục", ButtonVariant.Default,
+                "Nhập số để đặt riêng vị trí gốc O(X,Y,Z) & góc nghiêng của Hệ trục tọa độ 3D (hình đứng yên và sẽ xoay quanh tâm trục mới!)");
+            _btnTargetAxisOnly.Click += (s, e) =>
+            {
+                _manualCoordOnlyAxes = true;
+                UpdateManualCoordTargetButtons();
+                UpdateStatus("Chế độ nhập tọa độ [Chỉ Hệ Trục]: Nhập X, Y, Z & Góc để dời/nghiêng riêng Hệ trục Oxyz (Chuột Phải sẽ xoay hình quanh tâm trục này!).");
+            };
+
+            // Hàng 1: X, Y, Z
+            AddAxisColorTag(_manualCoordPanel, new Rectangle(8, 76, 20, 22), "X", Color.FromArgb(225, 29, 72));
+            _numPosX = CreateCoordNumericInput(_manualCoordPanel, new Rectangle(30, 76, 54, 22), -5000, 5000, 10, "Tọa độ trục X (Đỏ)");
+
+            AddAxisColorTag(_manualCoordPanel, new Rectangle(90, 76, 20, 22), "Y", Color.FromArgb(16, 185, 129));
+            _numPosY = CreateCoordNumericInput(_manualCoordPanel, new Rectangle(112, 76, 54, 22), -5000, 5000, 10, "Tọa độ trục Y (Xanh lá)");
+
+            AddAxisColorTag(_manualCoordPanel, new Rectangle(172, 76, 20, 22), "Z", Color.FromArgb(37, 99, 235));
+            _numPosZ = CreateCoordNumericInput(_manualCoordPanel, new Rectangle(194, 76, 60, 22), -5000, 5000, 10, "Tọa độ trục Z (Xanh dương)");
+
+            // Hàng 2: Góc xoay Rx, Ry, Rz (°)
+            AddAxisColorTag(_manualCoordPanel, new Rectangle(8, 125, 22, 22), "Rx", Color.FromArgb(225, 29, 72));
+            _numRotX = CreateCoordNumericInput(_manualCoordPanel, new Rectangle(32, 125, 52, 22), -360, 360, 5, "Góc xoay quanh trục X (độ)");
+
+            AddAxisColorTag(_manualCoordPanel, new Rectangle(90, 125, 22, 22), "Ry", Color.FromArgb(16, 185, 129));
+            _numRotY = CreateCoordNumericInput(_manualCoordPanel, new Rectangle(114, 125, 52, 22), -360, 360, 5, "Góc xoay quanh trục Y (độ)");
+
+            AddAxisColorTag(_manualCoordPanel, new Rectangle(172, 125, 22, 22), "Rz", Color.FromArgb(37, 99, 235));
+            _numRotZ = CreateCoordNumericInput(_manualCoordPanel, new Rectangle(196, 125, 58, 22), -360, 360, 5, "Góc xoay quanh trục Z (độ)");
+
+            // Hàng 3: Nút Áp dụng, Về (0,0,0) & Bám tâm hình
+            Button btnApply = CreateRibbonButton(_manualCoordPanel, new Rectangle(8, 158, 96, 27), IconType.None, "Áp dụng [↵]", ButtonVariant.Primary,
+                "Áp dụng ngay tọa độ O(X, Y, Z) và Góc xoay vừa nhập (hoặc nhấn phím Enter trong ô số)");
+            btnApply.Click += (s, e) => ApplyManualCoordinatesFromInputs(fromSpinStep: false);
+
+            Button btnZero = CreateRibbonButton(_manualCoordPanel, new Rectangle(108, 158, 76, 27), IconType.None, "Về (0,0,0)", ButtonVariant.Default,
+                "Đặt tọa độ O(0, 0, 0) và góc xoay (0°, 0°, 0°)");
+            btnZero.Click += (s, e) =>
+            {
+                _suppressManualCoordEvents = true;
+                _numPosX.Value = 0; _numPosY.Value = 0; _numPosZ.Value = 0;
+                _numRotX.Value = 0; _numRotY.Value = 0; _numRotZ.Value = 0;
+                _suppressManualCoordEvents = false;
+                ApplyManualCoordinatesFromInputs(fromSpinStep: false);
+            };
+
+            Button btnSnapShape = CreateRibbonButton(_manualCoordPanel, new Rectangle(188, 158, 66, 27), IconType.Axes3D, "Bám tâm", ButtonVariant.Default,
+                "Đồng bộ Hệ trục 3D bám trở lại đúng tâm của hình đang chọn");
+            btnSnapShape.Click += (s, e) =>
+            {
+                if (_hasManualAxisOverride)
+                {
+                    PushUndoState();
+                    _hasManualAxisOverride = false;
+                }
+                _manualCoordOnlyAxes = false;
+                UpdateManualCoordTargetButtons();
+                SyncCameraPivotToActiveShape();
+                SyncManualCoordInputsFromScene(force: true);
+                UpdateStatus("Đã đồng bộ Hệ trục Oxyz bám đúng tâm hình đang chọn.");
+                _viewportPanel.Invalidate();
+            };
+        }
+
+        private void AddAxisColorTag(Panel parent, Rectangle bounds, string text, Color color)
+        {
+            Label lbl = new Label
+            {
+                Bounds = bounds,
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = UITheme.FontSmallBold,
+                ForeColor = Color.White,
+                BackColor = color,
+                Text = text
+            };
+            parent.Controls.Add(lbl);
+        }
+
+        private NumericUpDown CreateCoordNumericInput(Panel parent, Rectangle bounds, int minVal, int maxVal, int step, string tooltip)
+        {
+            var nud = new NumericUpDown
+            {
+                Bounds = bounds,
+                Minimum = minVal,
+                Maximum = maxVal,
+                Increment = step,
+                DecimalPlaces = 0,
+                Font = UITheme.FontSmallBold,
+                ForeColor = UITheme.TextPrimary,
+                BackColor = UITheme.BgInput,
+                TextAlign = HorizontalAlignment.Right,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            _toolTip.SetToolTip(nud, tooltip + " — Gõ số rồi nhấn Enter, hoặc bấm mũi tên tăng/giảm trực tiếp");
+
+            nud.ValueChanged += (s, e) =>
+            {
+                if (_suppressManualCoordEvents) return;
+                ApplyManualCoordinatesFromInputs(fromSpinStep: true);
+            };
+
+            nud.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.SuppressKeyPress = true;
+                    CommitNumericUpDownText(nud);
+                    ApplyManualCoordinatesFromInputs(fromSpinStep: false);
+                }
+                else if (e.KeyCode == Keys.Escape)
+                {
+                    e.SuppressKeyPress = true;
+                    SyncManualCoordInputsFromScene(force: true);
+                    _viewportPanel.Focus();
+                }
+            };
+
+            parent.Controls.Add(nud);
+            return nud;
+        }
+
+        private static void CommitNumericUpDownText(NumericUpDown nud)
+        {
+            string raw = nud.Text?.Trim() ?? "";
+            if (decimal.TryParse(raw, out decimal parsed))
+            {
+                nud.Value = Math.Clamp(parsed, nud.Minimum, nud.Maximum);
+            }
+        }
+
+        private void PositionManualCoordPanelDefault()
+        {
+            if (_manualCoordPanel == null || _viewportPanel == null) return;
+            int x = Math.Max(8, _viewportPanel.ClientSize.Width - _manualCoordPanel.Width - 10);
+            int y = Math.Clamp(154, 8, Math.Max(8, _viewportPanel.ClientSize.Height - _manualCoordPanel.Height - 8));
+            _manualCoordPanel.Location = new Point(x, y);
+        }
+
+        private void ToggleManualCoordPanel(bool focusFirstBox = false)
+        {
+            if (_manualCoordPanel == null) return;
+            bool nextVis = !_manualCoordPanel.Visible;
+            if (focusFirstBox) nextVis = true;
+
+            _manualCoordPanel.Visible = nextVis;
+            if (nextVis)
+            {
+                if (!_manualCoordUserMovedPanel) PositionManualCoordPanelDefault();
+                _manualCoordPanel.BringToFront();
+                SyncManualCoordInputsFromScene(force: true);
+                if (focusFirstBox)
+                {
+                    _numPosX.Focus();
+                    _numPosX.Select(0, _numPosX.Text.Length);
+                }
+                UpdateStatus("Đang mở bảng Nhập thủ công Tọa độ O(X, Y, Z) & Góc xoay trục (Rx°, Ry°, Rz°).");
+            }
+            else
+            {
+                _viewportPanel.Focus();
+                UpdateStatus("Đã ẩn bảng Nhập tọa độ. Nhấn [Nhập Tọa Độ] hoặc phím [T] để mở lại.");
+            }
+            UITheme.SetButtonSelected(_btnManualCoords, _manualCoordPanel.Visible);
+        }
+
+        private void UpdateManualCoordTargetButtons()
+        {
+            if (_btnTargetShapeAndAxis != null)
+                UITheme.SetButtonSelected(_btnTargetShapeAndAxis, !_manualCoordOnlyAxes);
+            if (_btnTargetAxisOnly != null)
+                UITheme.SetButtonSelected(_btnTargetAxisOnly, _manualCoordOnlyAxes);
         }
 
         private static Button CreateRibbonButton(Panel parent, Rectangle bounds, IconType icon, string text, ButtonVariant variant, string tooltip, ToolTip? tt = null)
@@ -718,7 +1034,7 @@ namespace PaintLike.Teddy
                     {
                         _rotatingTargetMeshes.Clear();
                         _rotatingTargetMeshes.AddRange(targetGroup);
-                        _rotatingPivotWorld = (rMin + rMax) * 0.5f;
+                        _rotatingPivotWorld = _hasManualAxisOverride ? _manualAxisOriginWorld : (rMin + rMax) * 0.5f;
                         PushUndoState();
                         _isRotatingObject3D = true;
                         _rotateMoved = false;
@@ -755,18 +1071,23 @@ namespace PaintLike.Teddy
                     }
                 }
 
-                // Kiểm tra kéo trực tiếp vào Tâm O hoặc Trục X, Y, Z của khối 3D đang chọn
+                // Kiểm tra kéo trực tiếp vào Tâm O hoặc Trục X, Y, Z (nhấp đúp vào Tâm O mở ngay ô nhập tọa độ thủ công!)
                 bool isCtrl = Control.ModifierKeys.HasFlag(Keys.Control);
-                if (_show3DAxes &&
-                    _algorithmStepView == TeddyAlgorithmStepView.Final3DModel &&
-                    HasVisibleMeshes())
+                if (_show3DAxes && _algorithmStepView == TeddyAlgorithmStepView.Final3DModel)
                 {
                     GetActiveShapeAxesAnchor(out Vector3 hOrigin, out float hRadius, out var hBounds, out Quaternion hRot);
-                    if (hBounds.HasValue &&
-                        TeddyRenderer.HitTestWorldAxesGizmo(_viewportPanel.ClientSize, _camera, hOrigin, hRadius, e.Location, out var dragHandle, out Vector3 axisDir, hRot))
+                    if (TeddyRenderer.HitTestWorldAxesGizmo(_viewportPanel.ClientSize, _camera, hOrigin, hRadius, e.Location, out var dragHandle, out Vector3 axisDir, hRot))
                     {
-                        StartDraggingMesh3D(dragHandle, axisDir, e.Location);
-                        return;
+                        if (dragHandle == TeddyAxisDragHandle.FreeCenterO && e.Clicks >= 2)
+                        {
+                            ToggleManualCoordPanel(focusFirstBox: true);
+                            return;
+                        }
+                        if (HasVisibleMeshes() && (hBounds.HasValue || _hasManualAxisOverride))
+                        {
+                            StartDraggingMesh3D(dragHandle, axisDir, e.Location);
+                            return;
+                        }
                     }
                 }
 
@@ -2017,7 +2338,7 @@ namespace PaintLike.Teddy
                     // Vẽ hệ trục 3D đầy đủ cho hình đang chọn / đang phác thảo
                     TeddyRenderer.DrawWorldCoordinateAxes3D(e.Graphics, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: false, axesOrigin, axesRadius, axesBounds, TeddyAxisDragHandle.None, axesRot);
                     TeddyRenderer.DrawWorldCoordinateAxes3D(e.Graphics, _viewportPanel.ClientSize, _camera, isOverlayOnMesh: true, axesOrigin, axesRadius, axesBounds, activeHighlight, axesRot);
-                    TeddyRenderer.DrawCornerAxisGizmo3D(e.Graphics, _viewportPanel.ClientSize, _camera, _currentMousePos, _isMouseInViewport, out _hoveredGizmoAxis, axesBounds.HasValue ? axesRot : (Quaternion?)null);
+                    TeddyRenderer.DrawCornerAxisGizmo3D(e.Graphics, _viewportPanel.ClientSize, _camera, _currentMousePos, _isMouseInViewport, out _hoveredGizmoAxis, (axesBounds.HasValue || _hasManualAxisOverride) ? axesRot : (Quaternion?)null);
                 }
             }
 
@@ -2054,13 +2375,16 @@ namespace PaintLike.Teddy
 
         private void ResetToBlankScene()
         {
-            if (_sceneMeshes.Count > 0 || _sketchLayer.HasStrokes)
+            if (_sceneMeshes.Count > 0 || _sketchLayer.HasStrokes || _hasManualAxisOverride)
                 PushUndoState();
 
             _sceneMeshes.Clear();
             _sketchLayer.Clear();
             _selectedMesh = null;
             _selectedSurfaceLine = null;
+            _hasManualAxisOverride = false;
+            _manualAxisOriginWorld = Vector3.Zero;
+            _manualAxisRotation = Quaternion.Identity;
             _camera.Reset();
             SetAlgorithmStepView(TeddyAlgorithmStepView.Final3DModel);
             UpdateDeleteButtonState();
@@ -2391,6 +2715,10 @@ namespace PaintLike.Teddy
                         mesh.RotateAroundPivot(deltaWorldRot, _rotatingPivotWorld);
                         mesh.HasUserRotated = true;
                     }
+                    if (_manualCoordPanel != null && _manualCoordPanel.Visible && !_hasManualAxisOverride)
+                    {
+                        SyncManualCoordInputsFromScene(force: false);
+                    }
                     _viewportPanel.Invalidate();
                 }
             }
@@ -2575,6 +2903,26 @@ namespace PaintLike.Teddy
             out Quaternion localRotation,
             TeddyMesh? overrideMesh = null)
         {
+            // Ưu tiên 0: Nếu người dùng đã nhập thủ công Hệ trục tọa độ riêng -> hiển thị đúng vị trí & góc trục thủ công!
+            if (overrideMesh == null && _hasManualAxisOverride)
+            {
+                originWorld = _manualAxisOriginWorld;
+                localRotation = _manualAxisRotation;
+                meshBounds3D = null;
+                if (HasVisibleMeshes())
+                {
+                    var grp = GetMeshGroup(_selectedMesh ?? ActiveMesh);
+                    if (grp.Count > 0 && ComputeMeshesBounds(grp, out Vector3 bMin, out Vector3 bMax))
+                    {
+                        Vector3 ext = (bMax - bMin) * 0.5f;
+                        referenceRadius = Math.Clamp(MathF.Max(ext.X, MathF.Max(ext.Y, ext.Z)), 85f, 340f);
+                        return;
+                    }
+                }
+                referenceRadius = 135f;
+                return;
+            }
+
             // Ưu tiên 1: Nếu đang kéo vẽ nét 2D mới hoặc vừa vẽ/chọn nét 2D ở tọa độ mới -> bám ngay theo nét 2D mới!
             IReadOnlyList<PointF>? activeOrSelectedStroke2D = null;
             if (overrideMesh == null && !_isDraggingMesh3D && !_isRotatingObject3D)
@@ -2732,6 +3080,182 @@ namespace PaintLike.Teddy
 
             _lblStatusText.Text = statusMessage;
             RefreshStatsLabel();
+            SyncManualCoordInputsFromScene(force: false);
+        }
+
+        private static Quaternion EulerDegreesToQuaternion(float rxDeg, float ryDeg, float rzDeg)
+        {
+            const float Deg2Rad = MathF.PI / 180f;
+            float pitch = rxDeg * Deg2Rad;
+            float yaw = ryDeg * Deg2Rad;
+            float roll = rzDeg * Deg2Rad;
+            return Quaternion.Normalize(Quaternion.CreateFromYawPitchRoll(yaw, pitch, roll));
+        }
+
+        private static void QuaternionToEulerDegrees(Quaternion q, out float rxDeg, out float ryDeg, out float rzDeg)
+        {
+            q = Quaternion.Normalize(q);
+            const float Rad2Deg = 180f / MathF.PI;
+
+            float sinPitch = 2f * (q.W * q.X - q.Y * q.Z);
+            if (MathF.Abs(sinPitch) >= 0.9999f)
+            {
+                float pitch = MathF.CopySign(MathF.PI * 0.5f, sinPitch);
+                float yaw = MathF.Atan2(2f * (q.W * q.Y - q.X * q.Z), 1f - 2f * (q.Y * q.Y + q.Z * q.Z));
+                rxDeg = pitch * Rad2Deg;
+                ryDeg = yaw * Rad2Deg;
+                rzDeg = 0f;
+            }
+            else
+            {
+                float pitch = MathF.Asin(Math.Clamp(sinPitch, -1f, 1f));
+                float yaw = MathF.Atan2(2f * (q.W * q.Y + q.X * q.Z), 1f - 2f * (q.X * q.X + q.Y * q.Y));
+                float roll = MathF.Atan2(2f * (q.W * q.Z + q.X * q.Y), 1f - 2f * (q.X * q.X + q.Z * q.Z));
+                rxDeg = pitch * Rad2Deg;
+                ryDeg = yaw * Rad2Deg;
+                rzDeg = roll * Rad2Deg;
+            }
+        }
+
+        private void SyncManualCoordInputsFromScene(bool force)
+        {
+            if (_manualCoordPanel == null || _numPosX == null) return;
+            if (!force && (_suppressManualCoordEvents || _manualCoordPanel.ContainsFocus))
+                return;
+
+            GetActiveShapeAxesAnchor(out Vector3 origin, out _, out _, out Quaternion rot);
+            QuaternionToEulerDegrees(rot, out float rx, out float ry, out float rz);
+
+            _suppressManualCoordEvents = true;
+            try
+            {
+                _numPosX.Value = Math.Clamp((decimal)MathF.Round(origin.X), _numPosX.Minimum, _numPosX.Maximum);
+                _numPosY.Value = Math.Clamp((decimal)MathF.Round(origin.Y), _numPosY.Minimum, _numPosY.Maximum);
+                _numPosZ.Value = Math.Clamp((decimal)MathF.Round(origin.Z), _numPosZ.Minimum, _numPosZ.Maximum);
+
+                _numRotX.Value = Math.Clamp((decimal)MathF.Round(rx), _numRotX.Minimum, _numRotX.Maximum);
+                _numRotY.Value = Math.Clamp((decimal)MathF.Round(ry), _numRotY.Minimum, _numRotY.Maximum);
+                _numRotZ.Value = Math.Clamp((decimal)MathF.Round(rz), _numRotZ.Minimum, _numRotZ.Maximum);
+            }
+            finally
+            {
+                _suppressManualCoordEvents = false;
+            }
+        }
+
+        private void ApplyManualCoordinatesFromInputs(bool fromSpinStep)
+        {
+            if (_numPosX == null || _suppressManualCoordEvents) return;
+
+            Vector3 targetOrigin = new Vector3(
+                (float)_numPosX.Value,
+                (float)_numPosY.Value,
+                (float)_numPosZ.Value);
+
+            float rx = (float)_numRotX.Value;
+            float ry = (float)_numRotY.Value;
+            float rz = (float)_numRotZ.Value;
+            Quaternion targetRot = EulerDegreesToQuaternion(rx, ry, rz);
+
+            bool shouldPushUndo = true;
+            if (fromSpinStep)
+            {
+                var now = DateTime.UtcNow;
+                shouldPushUndo = (now - _lastSpinUndoTime).TotalMilliseconds > 650.0;
+                _lastSpinUndoTime = now;
+            }
+
+            if (!_show3DAxes)
+            {
+                _show3DAxes = true;
+                UITheme.SetButtonSelected(_btnToggle3DAxes, true);
+            }
+
+            // Nhánh 1: Chế độ [Chỉ Hệ Trục] hoặc khi không gian đang trống (chưa có khối 3D và chưa có nét 2D)
+            if (_manualCoordOnlyAxes || (!HasVisibleMeshes() && !_sketchLayer.HasStrokes))
+            {
+                if (shouldPushUndo) PushUndoState();
+                _hasManualAxisOverride = true;
+                _manualAxisOriginWorld = targetOrigin;
+                _manualAxisRotation = targetRot;
+                SyncCameraPivotToActiveShape();
+                _lblStatusText.Text = $"Đã đặt Hệ trục 3D tại O({(int)MathF.Round(targetOrigin.X)}, {(int)MathF.Round(targetOrigin.Y)}, {(int)MathF.Round(targetOrigin.Z)}) | Góc ({rx:F0}°, {ry:F0}°, {rz:F0}°).";
+                RefreshStatsLabel();
+                _viewportPanel.Invalidate();
+                return;
+            }
+
+            // Nhánh 2: Chế độ [Hình & Trục] khi có Khối 3D hiển thị
+            if (HasVisibleMeshes())
+            {
+                var targetGroup = GetMeshGroup(_selectedMesh ?? ActiveMesh);
+                if (targetGroup.Count > 0 && ComputeMeshesBounds(targetGroup, out Vector3 gMin, out Vector3 gMax))
+                {
+                    Vector3 currCenter = (gMin + gMax) * 0.5f;
+                    Vector3 delta = targetOrigin - currCenter;
+
+                    if (shouldPushUndo) PushUndoState();
+                    _hasManualAxisOverride = false;
+
+                    bool nonZeroAngle = MathF.Abs(rx) > 0.1f || MathF.Abs(ry) > 0.1f || MathF.Abs(rz) > 0.1f;
+                    foreach (var m in targetGroup)
+                    {
+                        if (delta.LengthSquared() > 1e-4f)
+                            m.Translate(delta);
+                        m.SetLocalRotationAroundPivot(targetRot, targetOrigin);
+                        if (nonZeroAngle) m.HasUserRotated = true;
+                    }
+
+                    SyncCameraPivotToActiveShape();
+                    _lblStatusText.Text = $"Đã chuyển Khối 3D & Trục tới O({(int)MathF.Round(targetOrigin.X)}, {(int)MathF.Round(targetOrigin.Y)}, {(int)MathF.Round(targetOrigin.Z)}) | Góc ({rx:F0}°, {ry:F0}°, {rz:F0}°).";
+                    RefreshStatsLabel();
+                    _viewportPanel.Invalidate();
+                    return;
+                }
+            }
+
+            // Nhánh 3: Chế độ [Hình & Trục] khi chỉ có nét phác thảo 2D
+            if (_sketchLayer.HasStrokes)
+            {
+                var st = _sketchLayer.SelectedStroke ?? _sketchLayer.Strokes[_sketchLayer.Strokes.Count - 1];
+                if (st.Points.Count >= 2)
+                {
+                    float minX = float.MaxValue, minY = float.MaxValue;
+                    float maxX = float.MinValue, maxY = float.MinValue;
+                    foreach (var p in st.Points)
+                    {
+                        if (p.X < minX) minX = p.X;
+                        if (p.Y < minY) minY = p.Y;
+                        if (p.X > maxX) maxX = p.X;
+                        if (p.Y > maxY) maxY = p.Y;
+                    }
+                    PointF oldCenter = new PointF((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
+                    Vector3 newScreen = _camera.ProjectToScreen(targetOrigin, _viewportPanel.ClientSize);
+                    float dx = newScreen.X - oldCenter.X;
+                    float dy = newScreen.Y - oldCenter.Y;
+
+                    if (shouldPushUndo) PushUndoState();
+                    for (int i = 0; i < st.Points.Count; i++)
+                        st.Points[i] = new PointF(st.Points[i].X + dx, st.Points[i].Y + dy);
+
+                    bool nonZeroAngle = MathF.Abs(rx) > 0.1f || MathF.Abs(ry) > 0.1f || MathF.Abs(rz) > 0.1f;
+                    if (nonZeroAngle)
+                    {
+                        _hasManualAxisOverride = true;
+                        _manualAxisOriginWorld = targetOrigin;
+                        _manualAxisRotation = targetRot;
+                    }
+                    else
+                    {
+                        _hasManualAxisOverride = false;
+                    }
+
+                    SyncCameraPivotToActiveShape();
+                    _lblStatusText.Text = $"Đã dời nét phác thảo 2D & Trục tới O({(int)MathF.Round(targetOrigin.X)}, {(int)MathF.Round(targetOrigin.Y)}, {(int)MathF.Round(targetOrigin.Z)}).";
+                    RefreshStatsLabel();
+                    _viewportPanel.Invalidate();
+                }
+            }
         }
 
         private void RefreshStatsLabel()
@@ -2749,7 +3273,10 @@ namespace PaintLike.Teddy
             return new StudioHistoryState
             {
                 Meshes = meshes,
-                SketchStrokes = _sketchLayer.CloneStrokes()
+                SketchStrokes = _sketchLayer.CloneStrokes(),
+                HasManualAxisOverride = _hasManualAxisOverride,
+                ManualAxisOriginWorld = _manualAxisOriginWorld,
+                ManualAxisRotation = _manualAxisRotation
             };
         }
 
@@ -2758,10 +3285,14 @@ namespace PaintLike.Teddy
             _sceneMeshes.Clear();
             foreach (var m in state.Meshes) _sceneMeshes.Add(m.Clone());
             _sketchLayer.RestoreStrokes(state.SketchStrokes);
+            _hasManualAxisOverride = state.HasManualAxisOverride;
+            _manualAxisOriginWorld = state.ManualAxisOriginWorld;
+            _manualAxisRotation = state.ManualAxisRotation;
             _selectedMesh = null;
             _selectedSurfaceLine = null;
             UpdateDeleteButtonState();
             RefreshStatsLabel();
+            SyncManualCoordInputsFromScene(force: true);
         }
 
         private void PushUndoState()
@@ -2806,6 +3337,18 @@ namespace PaintLike.Teddy
             if (keyData == (Keys.Control | Keys.Y))
             {
                 PerformRedo();
+                return true;
+            }
+
+            // Khi con trỏ đang đặt trong ô nhập số tọa độ (NumericUpDown): nhường toàn bộ phím số, dấu âm, Backspace, Delete cho ô nhập!
+            if (_manualCoordPanel != null && _manualCoordPanel.Visible && _manualCoordPanel.ContainsFocus)
+            {
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
+            if (keyData == Keys.T)
+            {
+                ToggleManualCoordPanel(focusFirstBox: _manualCoordPanel == null || !_manualCoordPanel.Visible);
                 return true;
             }
             if (keyData == Keys.Delete || keyData == Keys.Back)
