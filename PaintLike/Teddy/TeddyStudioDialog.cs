@@ -120,10 +120,13 @@ namespace PaintLike.Teddy
         private readonly Dictionary<TeddyAlgorithmStepView, Button> _stepViewButtons = new Dictionary<TeddyAlgorithmStepView, Button>();
         private readonly Dictionary<TeddyCutPattern, Button> _cutPatternButtons = new Dictionary<TeddyCutPattern, Button>();
 
-        // Nút Khởi tạo & Quản lý Nháp 2D / Lịch sử
+        // Nút Khởi tạo, Hình cơ bản & Quản lý Nháp 2D / Lịch sử
         private Button _btnInitBlank = null!;
         private Button _btnSphere = null!;
         private Button _btnCube = null!;
+        private Button _btnTriangle = null!;
+        private Button _btnStar = null!;
+        private Button _btnTrapezoid = null!;
         private Button _btnToolDraw2D = null!;
         private Button _btnToolErase2D = null!;
         private Button _btnClose2DStroke = null!;
@@ -225,20 +228,32 @@ namespace PaintLike.Teddy
                 null, _panelTopRibbon, new object[] { true });
             _panelTopRibbon.Paint += PanelTopRibbon_Paint;
 
-            // --- Nhóm 1: KHỞI TẠO & PHÁC THẢO 2D (X: 8..372) ---
-            _btnInitBlank = CreateRibbonButton(_panelTopRibbon, new Rectangle(14, 11, 66, 29), IconType.Plus, "Init Mới", ButtonVariant.Primary,
+            // --- Nhóm 1: KHỞI TẠO, HÌNH MẪU & PHÁC THẢO 2D (X: 8..486) ---
+            _btnInitBlank = CreateRibbonButton(_panelTopRibbon, new Rectangle(13, 11, 60, 29), IconType.Plus, "Init Mới", ButtonVariant.Primary,
                 "Xóa sạch không gian để bắt đầu phác thảo 2D mới");
             _btnInitBlank.Click += (s, e) => ResetToBlankScene();
 
-            _btnSphere = CreateRibbonButton(_panelTopRibbon, new Rectangle(83, 11, 70, 29), IconType.Circle, "Khối Cầu", ButtonVariant.Default,
+            _btnSphere = CreateRibbonButton(_panelTopRibbon, new Rectangle(76, 11, 68, 29), IconType.Circle, "Khối Cầu", ButtonVariant.Default,
                 "Triển khai hình vẽ 2D Hình Tròn (Khối Cầu) lên lớp phác thảo. Bấm [Tạo Khối 3D] để dựng thành Khối Cầu 3D!");
             _btnSphere.Click += (s, e) => DeployPresetAs2DSketch("Sphere", Color.FromArgb(244, 162, 97), "Khối Cầu");
 
-            _btnCube = CreateRibbonButton(_panelTopRibbon, new Rectangle(156, 11, 70, 29), IconType.Rectangle, "Khối Hộp", ButtonVariant.Default,
+            _btnCube = CreateRibbonButton(_panelTopRibbon, new Rectangle(147, 11, 68, 29), IconType.Rectangle, "Khối Hộp", ButtonVariant.Default,
                 "Triển khai hình vẽ 2D Hình Vuông (Khối Hộp) lên lớp phác thảo. Bấm [Tạo Khối 3D] để dựng thành Khối Hộp 3D!");
             _btnCube.Click += (s, e) => DeployPresetAs2DSketch("Cube", Color.FromArgb(99, 179, 237), "Khối Hộp");
 
-            _btnToolDraw2D = CreateRibbonButton(_panelTopRibbon, new Rectangle(229, 11, 66, 29), IconType.Rename, "Vẽ 2D", ButtonVariant.Default,
+            _btnTriangle = CreateRibbonButton(_panelTopRibbon, new Rectangle(218, 11, 74, 29), IconType.Triangle, "Tam Giác", ButtonVariant.Default,
+                "Triển khai hình vẽ 2D Tam Giác lên lớp phác thảo. Bấm [Tạo Khối 3D] để dựng thành Khối Chóp 3D!");
+            _btnTriangle.Click += (s, e) => DeployPresetAs2DSketch("Triangle", Color.FromArgb(16, 185, 129), "Tam Giác");
+
+            _btnStar = CreateRibbonButton(_panelTopRibbon, new Rectangle(295, 11, 74, 29), IconType.Star, "Ngôi Sao", ButtonVariant.Default,
+                "Triển khai hình vẽ 2D Ngôi Sao 5 cánh lên lớp phác thảo. Bấm [Tạo Khối 3D] để dựng thành Khối Ngôi Sao 3D vát mặt!");
+            _btnStar.Click += (s, e) => DeployPresetAs2DSketch("Star", Color.FromArgb(245, 158, 11), "Ngôi Sao");
+
+            _btnTrapezoid = CreateRibbonButton(_panelTopRibbon, new Rectangle(372, 11, 82, 29), IconType.Trapezoid, "Hình Thang", ButtonVariant.Default,
+                "Triển khai hình vẽ 2D Hình Thang Cân lên lớp phác thảo. Bấm [Tạo Khối 3D] để dựng thành Khối Hình Thang / Chóp Cụt 3D!");
+            _btnTrapezoid.Click += (s, e) => DeployPresetAs2DSketch("Trapezoid", Color.FromArgb(139, 92, 246), "Hình Thang");
+
+            _btnToolDraw2D = CreateRibbonButton(_panelTopRibbon, new Rectangle(13, 44, 62, 28), IconType.Rename, "Vẽ 2D", ButtonVariant.Default,
                 "Chế độ vẽ phác thảo 2D bằng Chuột Trái (Nhấn phím F1 để chuyển đổi nhanh giữa Vẽ và Di chuyển vật thể)");
             _btnToolDraw2D.Click += (s, e) =>
             {
@@ -247,7 +262,7 @@ namespace PaintLike.Teddy
                 UpdateStatus("Đang bật [Vẽ 2D]: Kéo Chuột Trái vẽ nét nháp 2D, Chuột Phải xoay 3D, Con lăn Zoom.");
             };
 
-            _btnToolErase2D = CreateRibbonButton(_panelTopRibbon, new Rectangle(298, 11, 66, 29), IconType.Eraser, "Tẩy 2D", ButtonVariant.Default,
+            _btnToolErase2D = CreateRibbonButton(_panelTopRibbon, new Rectangle(78, 44, 62, 28), IconType.Eraser, "Tẩy 2D", ButtonVariant.Default,
                 "Chế độ tẩy xóa nét nháp 2D trên lớp phác thảo");
             _btnToolErase2D.Click += (s, e) =>
             {
@@ -256,15 +271,15 @@ namespace PaintLike.Teddy
                 UpdateStatus("Đang bật [Tẩy 2D]: Kéo Chuột Trái qua các nét nháp 2D để xóa nét vẽ phác thảo.");
             };
 
-            _btnUndo = CreateRibbonButton(_panelTopRibbon, new Rectangle(14, 44, 66, 28), IconType.Undo, "Hoàn tác", ButtonVariant.Default,
+            _btnUndo = CreateRibbonButton(_panelTopRibbon, new Rectangle(143, 44, 66, 28), IconType.Undo, "Hoàn tác", ButtonVariant.Default,
                 "Hoàn tác bước vẽ 2D hoặc dựng hình 3D trước đó (Ctrl+Z)");
             _btnUndo.Click += (s, e) => PerformUndo();
 
-            _btnRedo = CreateRibbonButton(_panelTopRibbon, new Rectangle(83, 44, 66, 28), IconType.Redo, "Làm lại", ButtonVariant.Default,
+            _btnRedo = CreateRibbonButton(_panelTopRibbon, new Rectangle(212, 44, 66, 28), IconType.Redo, "Làm lại", ButtonVariant.Default,
                 "Làm lại bước vừa hoàn tác (Ctrl+Y)");
             _btnRedo.Click += (s, e) => PerformRedo();
 
-            _btnClose2DStroke = CreateRibbonButton(_panelTopRibbon, new Rectangle(152, 44, 72, 28), IconType.Circle, "Khép kín", ButtonVariant.Default,
+            _btnClose2DStroke = CreateRibbonButton(_panelTopRibbon, new Rectangle(281, 44, 68, 28), IconType.Circle, "Khép kín", ButtonVariant.Default,
                 "Nối khép kín điểm đầu và điểm cuối của nét phác thảo 2D đang chọn (hoặc nét cuối cùng)");
             _btnClose2DStroke.Click += (s, e) =>
             {
@@ -281,7 +296,7 @@ namespace PaintLike.Teddy
                 }
             };
 
-            _btnClearSketch2D = CreateRibbonButton(_panelTopRibbon, new Rectangle(227, 44, 72, 28), IconType.Eraser, "Xóa nháp", ButtonVariant.Default,
+            _btnClearSketch2D = CreateRibbonButton(_panelTopRibbon, new Rectangle(352, 44, 68, 28), IconType.Eraser, "Xóa nháp", ButtonVariant.Default,
                 "Xóa toàn bộ các nét phác thảo 2D tạm thời trong bộ đệm");
             _btnClearSketch2D.Click += (s, e) =>
             {
@@ -293,33 +308,33 @@ namespace PaintLike.Teddy
                 _viewportPanel.Invalidate();
             };
 
-            _btnDeleteSelected = CreateRibbonButton(_panelTopRibbon, new Rectangle(302, 44, 62, 28), IconType.Trash, "Xóa", ButtonVariant.Default,
+            _btnDeleteSelected = CreateRibbonButton(_panelTopRibbon, new Rectangle(423, 44, 58, 28), IconType.Trash, "Xóa", ButtonVariant.Default,
                 "Xóa nét 2D, nét bề mặt 3D hoặc khối 3D đang được chọn (Phím Delete)");
             _btnDeleteSelected.Enabled = false;
             _btnDeleteSelected.Click += (s, e) => DeleteSelectedEntity();
 
-            // --- Nhóm 2: CAMERA TRACKBALL & RENDER (X: 378..698) ---
-            _btnStylePenInk = CreateRibbonButton(_panelTopRibbon, new Rectangle(384, 11, 98, 29), IconType.Rename, "Pen & Ink", ButtonVariant.Default,
+            // --- Nhóm 2: CAMERA TRACKBALL & RENDER (X: 492..778) ---
+            _btnStylePenInk = CreateRibbonButton(_panelTopRibbon, new Rectangle(497, 11, 88, 29), IconType.Rename, "Pen & Ink", ButtonVariant.Default,
                 "Phong cách phác họa nét mực + viền đen Silhouette thời gian thực (Hình 1 bài báo)");
             _btnStylePenInk.Click += (s, e) => SetRenderStyle(TeddyRenderStyle.PenAndInk);
 
-            _btnStyleSmooth = CreateRibbonButton(_panelTopRibbon, new Rectangle(486, 11, 101, 29), IconType.Opacity, "Tô bóng 3D", ButtonVariant.Default,
+            _btnStyleSmooth = CreateRibbonButton(_panelTopRibbon, new Rectangle(588, 11, 92, 29), IconType.Opacity, "Tô bóng 3D", ButtonVariant.Default,
                 "Chế độ tô bóng khối 3D Studio mượt (Blinn-Phong + Rim Light)");
             _btnStyleSmooth.Click += (s, e) => SetRenderStyle(TeddyRenderStyle.SmoothShaded);
 
-            _btnStyleWire = CreateRibbonButton(_panelTopRibbon, new Rectangle(591, 11, 101, 29), IconType.Hexagon, "Lưới + Spine", ButtonVariant.Default,
+            _btnStyleWire = CreateRibbonButton(_panelTopRibbon, new Rectangle(683, 11, 91, 29), IconType.Hexagon, "Lưới + Spine", ButtonVariant.Default,
                 "Hiển thị Lưới tam giác + Nét trục chính + Trục Xương Sống (Spine) trong suốt, tự động đổi màu các cạnh & trục bị che khuất!");
             _btnStyleWire.Click += (s, e) => SetRenderStyle(TeddyRenderStyle.WireframeSpine);
 
-            _btnResetCam = CreateRibbonButton(_panelTopRibbon, new Rectangle(384, 44, 74, 28), IconType.ZoomIn, "Góc gốc", ButtonVariant.Default,
+            _btnResetCam = CreateRibbonButton(_panelTopRibbon, new Rectangle(497, 44, 68, 28), IconType.ZoomIn, "Góc gốc", ButtonVariant.Default,
                 "Đưa hình đang chọn (và góc nhìn Camera) về hướng mặc định ban đầu (Space)");
             _btnResetCam.Click += (s, e) => ResetActiveRotationAndCamera();
 
-            _btnToggle3DAxes = CreateRibbonButton(_panelTopRibbon, new Rectangle(461, 44, 71, 28), IconType.Axes3D, "Trục 3D", ButtonVariant.Default,
+            _btnToggle3DAxes = CreateRibbonButton(_panelTopRibbon, new Rectangle(568, 44, 66, 28), IconType.Axes3D, "Trục 3D", ButtonVariant.Default,
                 "Bật / Tắt Hệ trục tọa độ 3D Oxyz (X Đỏ, Y Xanh lá, Z Xanh dương) & La bàn Trục 3D (Phím A)");
             _btnToggle3DAxes.Click += (s, e) => Toggle3DAxes();
 
-            _btnModelColor = new Button { Bounds = new Rectangle(535, 44, 81, 28) };
+            _btnModelColor = new Button { Bounds = new Rectangle(637, 44, 72, 28) };
             UITheme.StyleButton(_btnModelColor, IconType.ColorPalette, "Màu khối", ButtonVariant.Default, false,
                 _toolTip, "Đổi màu sắc chất liệu của khối 3D", () => _modelBaseColor);
             _btnModelColor.Click += (s, e) =>
@@ -336,7 +351,7 @@ namespace PaintLike.Teddy
             };
             _panelTopRibbon.Controls.Add(_btnModelColor);
 
-            _btnPaintColor = new Button { Bounds = new Rectangle(619, 44, 73, 28) };
+            _btnPaintColor = new Button { Bounds = new Rectangle(712, 44, 62, 28) };
             UITheme.StyleButton(_btnPaintColor, IconType.ColorPalette, "Màu bút", ButtonVariant.Default, false,
                 _toolTip, "Đổi màu bút vẽ 2D / trang trí bề mặt 3D", () => _surfacePaintColor);
             _btnPaintColor.Click += (s, e) =>
@@ -351,24 +366,24 @@ namespace PaintLike.Teddy
             };
             _panelTopRibbon.Controls.Add(_btnPaintColor);
 
-            // --- Nhóm 3: MẪU ĐƯỜNG CẮT 3D (X: 703..1101) ---
-            AddCutPatternButton(new Rectangle(709, 11, 62, 29), IconType.CutFreehand, "Tự Do", TeddyCutPattern.Freehand,
+            // --- Nhóm 3: MẪU ĐƯỜNG CẮT 3D (X: 783..1131) ---
+            AddCutPatternButton(new Rectangle(788, 11, 56, 29), IconType.CutFreehand, "Tự Do", TeddyCutPattern.Freehand,
                 "Mẫu vẽ nét 2D tự do (dùng để tạo khối 3D, vẽ mặt hoặc cắt tự do)");
-            AddCutPatternButton(new Rectangle(774, 11, 60, 29), IconType.CutStraight, "Thẳng", TeddyCutPattern.Straight,
+            AddCutPatternButton(new Rectangle(847, 11, 54, 29), IconType.CutStraight, "Thẳng", TeddyCutPattern.Straight,
                 "Mẫu đường cắt Thẳng: Kéo Chuột Trái tạo đường cắt 2D thẳng, sau đó bấm [Cắt Khối 3D]");
-            AddCutPatternButton(new Rectangle(837, 11, 65, 29), IconType.CutZigzag, "Zíc-zắc", TeddyCutPattern.Zigzag,
+            AddCutPatternButton(new Rectangle(904, 11, 60, 29), IconType.CutZigzag, "Zíc-zắc", TeddyCutPattern.Zigzag,
                 "Mẫu đường cắt Zíc-zắc: Kéo Chuột Trái tạo đường răng cưa 2D, sau đó bấm [Cắt Khối 3D]");
-            AddCutPatternButton(new Rectangle(905, 11, 58, 29), IconType.CutCurved, "Cong", TeddyCutPattern.Curved,
+            AddCutPatternButton(new Rectangle(967, 11, 52, 29), IconType.CutCurved, "Cong", TeddyCutPattern.Curved,
                 "Mẫu đường cắt Cong: Kéo Chuột Trái tạo đường cong vòm 2D, sau đó bấm [Cắt Khối 3D]");
-            AddCutPatternButton(new Rectangle(966, 11, 58, 29), IconType.CutWave, "Sóng", TeddyCutPattern.Wave,
+            AddCutPatternButton(new Rectangle(1022, 11, 52, 29), IconType.CutWave, "Sóng", TeddyCutPattern.Wave,
                 "Mẫu đường cắt Lượn Sóng: Kéo Chuột Trái tạo đường sóng Sin 2D, sau đó bấm [Cắt Khối 3D]");
-            AddCutPatternButton(new Rectangle(1027, 11, 68, 29), IconType.CutStepped, "Bậc Thang", TeddyCutPattern.Stepped,
+            AddCutPatternButton(new Rectangle(1077, 11, 50, 29), IconType.CutStepped, "Bậc", TeddyCutPattern.Stepped,
                 "Mẫu đường cắt Bậc Thang: Kéo Chuột Trái tạo đường bậc thang 2D, sau đó bấm [Cắt Khối 3D]");
 
-            AddCutPatternButton(new Rectangle(709, 44, 62, 28), IconType.CutChevronV, "Chữ V", TeddyCutPattern.ChevronV,
+            AddCutPatternButton(new Rectangle(788, 44, 56, 28), IconType.CutChevronV, "Chữ V", TeddyCutPattern.ChevronV,
                 "Mẫu đường cắt Chữ V: Kéo Chuột Trái tạo đường gấp khúc chữ V 2D, sau đó bấm [Cắt Khối 3D]");
 
-            _btnCutFillColor = new Button { Bounds = new Rectangle(774, 44, 86, 28) };
+            _btnCutFillColor = new Button { Bounds = new Rectangle(847, 44, 80, 28) };
             UITheme.StyleButton(_btnCutFillColor, IconType.ColorPalette, "Màu trong", ButtonVariant.Default, false,
                 _toolTip, "Màu phía trong hình khối tại vết cắt (mặc định sẫm màu hơn bên ngoài)",
                 () => _cutFillColor ?? Color.FromArgb(
@@ -391,7 +406,7 @@ namespace PaintLike.Teddy
             };
             _panelTopRibbon.Controls.Add(_btnCutFillColor);
 
-            _btnCutPieceVis = new Button { Bounds = new Rectangle(863, 44, 112, 28) };
+            _btnCutPieceVis = new Button { Bounds = new Rectangle(930, 44, 108, 28) };
             _btnCutPieceVis.Click += (s, e) =>
             {
                 _cutPieceVisibility = _cutPieceVisibility == TeddyCutPieceVisibility.Visible
@@ -405,7 +420,7 @@ namespace PaintLike.Teddy
             };
             _panelTopRibbon.Controls.Add(_btnCutPieceVis);
 
-            _btnFlipCutSide = new Button { Bounds = new Rectangle(978, 44, 72, 28) };
+            _btnFlipCutSide = new Button { Bounds = new Rectangle(1041, 44, 68, 28) };
             UITheme.StyleButton(_btnFlipCutSide, IconType.Arrows, "Đảo bên", ButtonVariant.Default, false,
                 _toolTip, "Đảo chiều phía bị cắt (Trái <-> Phải)");
             _btnFlipCutSide.Click += (s, e) =>
@@ -417,16 +432,16 @@ namespace PaintLike.Teddy
             };
             _panelTopRibbon.Controls.Add(_btnFlipCutSide);
 
-            // --- Nhóm 4: XUẤT / NHẬP .OBJ & XUẤT ẢNH .PNG ĐỘC LẬP (X: 1106..1274) ---
-            _btnImportObj = CreateRibbonButton(_panelTopRibbon, new Rectangle(1112, 11, 76, 29), IconType.Import, "Mở .OBJ", ButtonVariant.Default,
+            // --- Nhóm 4: XUẤT / NHẬP .OBJ & XUẤT ẢNH .PNG ĐỘC LẬP (X: 1136..1274) ---
+            _btnImportObj = CreateRibbonButton(_panelTopRibbon, new Rectangle(1141, 11, 64, 29), IconType.Import, "Mở .OBJ", ButtonVariant.Default,
                 "Mở file mô hình 3D định dạng Wavefront .OBJ");
             _btnImportObj.Click += BtnImportObj_Click;
 
-            _btnExportObj = CreateRibbonButton(_panelTopRibbon, new Rectangle(1191, 11, 77, 29), IconType.Save, "Lưu .OBJ", ButtonVariant.Accent,
+            _btnExportObj = CreateRibbonButton(_panelTopRibbon, new Rectangle(1208, 11, 64, 29), IconType.Save, "Lưu .OBJ", ButtonVariant.Accent,
                 "Xuất mô hình 3D ra file .OBJ tiêu chuẩn (Mục 6 bài báo)");
             _btnExportObj.Click += BtnExportObj_Click;
 
-            _btnExportPng = CreateRibbonButton(_panelTopRibbon, new Rectangle(1112, 44, 156, 28), IconType.Export, "Xuất Ảnh PNG", ButtonVariant.Success,
+            _btnExportPng = CreateRibbonButton(_panelTopRibbon, new Rectangle(1141, 44, 131, 28), IconType.Export, "Xuất Ảnh PNG", ButtonVariant.Success,
                 "Kết xuất mô hình 3D hiện tại ra file ảnh .PNG nền trong suốt (RGBA)");
             _btnExportPng.Click += BtnExportPng_Click;
 
@@ -989,10 +1004,10 @@ namespace PaintLike.Teddy
             Graphics g = e.Graphics;
             g.Clear(UITheme.BgToolbar);
 
-            UITheme.DrawRibbonGroup(g, new Rectangle(8, 4, 364, 86), "KHỞI TẠO & PHÁC THẢO 2D");
-            UITheme.DrawRibbonGroup(g, new Rectangle(378, 4, 320, 86), "CAMERA TRACKBALL & RENDER");
-            UITheme.DrawRibbonGroup(g, new Rectangle(703, 4, 398, 86), "MẪU ĐƯỜNG CẮT 3D & HIỂN THỊ MẶT CẮT");
-            UITheme.DrawRibbonGroup(g, new Rectangle(1106, 4, 168, 86), "XUẤT .OBJ & ẢNH .PNG");
+            UITheme.DrawRibbonGroup(g, new Rectangle(8, 4, 479, 86), "KHỞI TẠO, HÌNH CƠ BẢN & PHÁC THẢO 2D");
+            UITheme.DrawRibbonGroup(g, new Rectangle(492, 4, 286, 86), "CAMERA TRACKBALL & RENDER");
+            UITheme.DrawRibbonGroup(g, new Rectangle(783, 4, 348, 86), "MẪU ĐƯỜNG CẮT 3D & HIỂN THỊ MẶT CẮT");
+            UITheme.DrawRibbonGroup(g, new Rectangle(1136, 4, 138, 86), "XUẤT .OBJ & ẢNH .PNG");
 
             using Pen bottomLine = new Pen(UITheme.BorderDefault, 1f);
             g.DrawLine(bottomLine, 0, _panelTopRibbon.Height - 1, _panelTopRibbon.Width, _panelTopRibbon.Height - 1);
@@ -1490,6 +1505,48 @@ namespace PaintLike.Teddy
                     continue;
                 }
 
+                if (sk.PresetKey == "Triangle")
+                {
+                    TeddyMesh pyr = CreateTriangleMeshFrom2DStroke(sk.Points, vp, meshColor);
+                    pyr.SourcePresetKey = "Triangle";
+                    pyr.HasUserRotated = false;
+                    _sceneMeshes.Add(pyr);
+                    _selectedMesh = pyr;
+                    _selectedSurfaceLine = null;
+                    createdCount++;
+                    lastMsg = $"Khối Chóp Tam Giác 3D ({pyr.Vertices.Count} đỉnh, {pyr.Triangles.Count} mặt)";
+                    consumed.Add(sk);
+                    continue;
+                }
+
+                if (sk.PresetKey == "Star")
+                {
+                    TeddyMesh star = CreateStarMeshFrom2DStroke(sk.Points, vp, meshColor);
+                    star.SourcePresetKey = "Star";
+                    star.HasUserRotated = false;
+                    _sceneMeshes.Add(star);
+                    _selectedMesh = star;
+                    _selectedSurfaceLine = null;
+                    createdCount++;
+                    lastMsg = $"Khối Ngôi Sao 3D đa diện vát ({star.Vertices.Count} đỉnh, {star.Triangles.Count} mặt)";
+                    consumed.Add(sk);
+                    continue;
+                }
+
+                if (sk.PresetKey == "Trapezoid")
+                {
+                    TeddyMesh trap = CreateTrapezoidMeshFrom2DStroke(sk.Points, vp, meshColor);
+                    trap.SourcePresetKey = "Trapezoid";
+                    trap.HasUserRotated = false;
+                    _sceneMeshes.Add(trap);
+                    _selectedMesh = trap;
+                    _selectedSurfaceLine = null;
+                    createdCount++;
+                    lastMsg = $"Khối Hình Thang / Chóp Cụt 3D ({trap.Vertices.Count} đỉnh, {trap.Triangles.Count} mặt)";
+                    consumed.Add(sk);
+                    continue;
+                }
+
                 if (TeddyInflationEngine.TryCreateMeshFromStroke(
                     sk.Points,
                     _camera,
@@ -1695,6 +1752,87 @@ namespace PaintLike.Teddy
                 Quaternion.Conjugate(_camera.Rotation) * Quaternion.CreateFromYawPitchRoll(0.32f, -0.22f, 0f));
             cube.SetLocalRotationAroundPivot(cubeTilt, centerWorld);
             return cube;
+        }
+
+        private TeddyMesh CreateTriangleMeshFrom2DStroke(IReadOnlyList<PointF> stroke2D, Size viewport, Color color)
+        {
+            Compute2DStrokeCenterAndHalfExtents(stroke2D, viewport, out Vector3 centerWorld, out float halfW, out float halfH);
+            var pyr = TeddyMesh.CreatePyramid(halfW, halfH, 6);
+            pyr.BaseColor = color;
+            pyr.Translate(centerWorld);
+
+            if (TeddyInflationEngine.TryCreateMeshFromStroke(stroke2D, _camera, viewport, color, out TeddyMesh? debugRef, out _) && debugRef != null)
+            {
+                pyr.DebugInfo = debugRef.DebugInfo;
+            }
+
+            Quaternion tilt = Quaternion.Normalize(
+                Quaternion.Conjugate(_camera.Rotation) * Quaternion.CreateFromYawPitchRoll(0.35f, -0.20f, 0f));
+            pyr.SetLocalRotationAroundPivot(tilt, centerWorld);
+            return pyr;
+        }
+
+        private TeddyMesh CreateStarMeshFrom2DStroke(IReadOnlyList<PointF> stroke2D, Size viewport, Color color)
+        {
+            Compute2DStrokeCenterAndHalfExtents(stroke2D, viewport, out Vector3 centerWorld, out float halfW, out float halfH);
+            float outerRadius = MathF.Max(halfW, halfH);
+            var star = TeddyMesh.CreateStar3D(outerRadius, 4);
+            star.BaseColor = color;
+            star.Translate(centerWorld);
+
+            if (TeddyInflationEngine.TryCreateMeshFromStroke(stroke2D, _camera, viewport, color, out TeddyMesh? debugRef, out _) && debugRef != null)
+            {
+                star.DebugInfo = debugRef.DebugInfo;
+            }
+
+            Quaternion tilt = Quaternion.Normalize(
+                Quaternion.Conjugate(_camera.Rotation) * Quaternion.CreateFromYawPitchRoll(0.28f, -0.18f, 0f));
+            star.SetLocalRotationAroundPivot(tilt, centerWorld);
+            return star;
+        }
+
+        private TeddyMesh CreateTrapezoidMeshFrom2DStroke(IReadOnlyList<PointF> stroke2D, Size viewport, Color color)
+        {
+            Compute2DStrokeCenterAndHalfExtents(stroke2D, viewport, out Vector3 centerWorld, out float botHalfW, out float halfH);
+            float topHalfW = botHalfW * 0.56f;
+            float botHalfD = botHalfW * 0.78f;
+            var trap = TeddyMesh.CreateTrapezoid3D(botHalfW, topHalfW, halfH, botHalfD, 6);
+            trap.BaseColor = color;
+            trap.Translate(centerWorld);
+
+            if (TeddyInflationEngine.TryCreateMeshFromStroke(stroke2D, _camera, viewport, color, out TeddyMesh? debugRef, out _) && debugRef != null)
+            {
+                trap.DebugInfo = debugRef.DebugInfo;
+            }
+
+            Quaternion tilt = Quaternion.Normalize(
+                Quaternion.Conjugate(_camera.Rotation) * Quaternion.CreateFromYawPitchRoll(0.32f, -0.22f, 0f));
+            trap.SetLocalRotationAroundPivot(tilt, centerWorld);
+            return trap;
+        }
+
+        private void Compute2DStrokeCenterAndHalfExtents(
+            IReadOnlyList<PointF> stroke2D,
+            Size viewport,
+            out Vector3 centerWorld,
+            out float halfWidthWorld,
+            out float halfHeightWorld)
+        {
+            float minX = float.MaxValue, minY = float.MaxValue;
+            float maxX = float.MinValue, maxY = float.MinValue;
+            foreach (var p in stroke2D)
+            {
+                if (p.X < minX) minX = p.X;
+                if (p.Y < minY) minY = p.Y;
+                if (p.X > maxX) maxX = p.X;
+                if (p.Y > maxY) maxY = p.Y;
+            }
+
+            PointF center2D = new PointF((minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
+            centerWorld = _camera.ScreenToWorldPoint(center2D, viewport, 0f);
+            float zoom = MathF.Max(0.35f, _camera.Zoom);
+            halfWidthWorld = Math.Clamp((maxX - minX) * 0.5f / zoom, 35f, 240f);
+            halfHeightWorld = Math.Clamp((maxY - minY) * 0.5f / zoom, 35f, 240f);
         }
 
         private void ApplyPresetPaintingViewAligned(TeddyMesh mesh, string presetKey)

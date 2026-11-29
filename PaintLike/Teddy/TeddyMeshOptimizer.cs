@@ -522,6 +522,15 @@ namespace PaintLike.Teddy
                 case "Cube":
                     return CreateCubeSampleStroke(cx, cy, scale);
 
+                case "Triangle":
+                    return CreateTriangleSampleStroke(cx, cy, scale);
+
+                case "Star":
+                    return CreateStarSampleStroke(cx, cy, scale);
+
+                case "Trapezoid":
+                    return CreateTrapezoidSampleStroke(cx, cy, scale);
+
                 case "Cherry":
                     return CreateCherrySampleStroke(cx, cy, scale);
 
@@ -564,6 +573,66 @@ namespace PaintLike.Teddy
             {
                 PointF a = corners[side];
                 PointF b = corners[(side + 1) % 4];
+                for (int s = 0; s < stepsPerSide; s++)
+                {
+                    float t = s / (float)stepsPerSide;
+                    pts.Add(new PointF(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t));
+                }
+            }
+            pts.Add(corners[0]);
+            return pts;
+        }
+
+        private static List<PointF> CreateTriangleSampleStroke(float cx, float cy, float scale)
+        {
+            float halfW = scale * 0.60f;
+            float halfH = scale * 0.54f;
+            var corners = new PointF[]
+            {
+                new(cx, cy - halfH),
+                new(cx + halfW, cy + halfH),
+                new(cx - halfW, cy + halfH)
+            };
+            return SubdividePolygonCorners(corners, 14);
+        }
+
+        private static List<PointF> CreateStarSampleStroke(float cx, float cy, float scale)
+        {
+            float outerR = scale * 0.64f;
+            float innerR = outerR * 0.42f;
+            var corners = new PointF[10];
+            for (int i = 0; i < 10; i++)
+            {
+                float ang = -MathF.PI * 0.5f + i * (MathF.PI / 5f);
+                float r = (i % 2 == 0) ? outerR : innerR;
+                corners[i] = new PointF(cx + r * MathF.Cos(ang), cy + r * MathF.Sin(ang));
+            }
+            return SubdividePolygonCorners(corners, 6);
+        }
+
+        private static List<PointF> CreateTrapezoidSampleStroke(float cx, float cy, float scale)
+        {
+            float botHalfW = scale * 0.64f;
+            float topHalfW = botHalfW * 0.56f;
+            float halfH = scale * 0.48f;
+            var corners = new PointF[]
+            {
+                new(cx - topHalfW, cy - halfH),
+                new(cx + topHalfW, cy - halfH),
+                new(cx + botHalfW, cy + halfH),
+                new(cx - botHalfW, cy + halfH)
+            };
+            return SubdividePolygonCorners(corners, 12);
+        }
+
+        private static List<PointF> SubdividePolygonCorners(PointF[] corners, int stepsPerSide)
+        {
+            int n = corners.Length;
+            var pts = new List<PointF>(n * stepsPerSide + 1);
+            for (int side = 0; side < n; side++)
+            {
+                PointF a = corners[side];
+                PointF b = corners[(side + 1) % n];
                 for (int s = 0; s < stepsPerSide; s++)
                 {
                     float t = s / (float)stepsPerSide;

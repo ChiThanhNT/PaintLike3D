@@ -786,5 +786,286 @@ namespace PaintLike.Teddy
             mesh.RecalculateNormals();
             return mesh;
         }
+
+        /// <summary>
+        /// Tạo Khối Chóp Đều 3D (Pyramid) cho hình mẫu Tam Giác (đa tạp kín χ = 2, 8 cạnh khung chính sắc nét).
+        /// </summary>
+        public static TeddyMesh CreatePyramid(float halfWidth = 115f, float halfHeight = 105f, int subdivisions = 6)
+        {
+            TeddyMesh mesh = new TeddyMesh
+            {
+                BaseColor = Color.FromArgb(16, 185, 129)
+            };
+
+            var weldMap = new Dictionary<(int, int, int), int>();
+            int GetOrAddWelded(Vector3 p)
+            {
+                var key = ((int)MathF.Round(p.X * 64f), (int)MathF.Round(p.Y * 64f), (int)MathF.Round(p.Z * 64f));
+                if (weldMap.TryGetValue(key, out int idx)) return idx;
+                idx = mesh.Vertices.Count;
+                mesh.Vertices.Add(p);
+                weldMap[key] = idx;
+                return idx;
+            }
+
+            void AddSubdividedTriFace(Vector3 a, Vector3 b, Vector3 c, int n)
+            {
+                int[,] grid = new int[n + 1, n + 1];
+                for (int i = 0; i <= n; i++)
+                {
+                    for (int j = 0; j <= i; j++)
+                    {
+                        float wa = (n - i) / (float)n;
+                        float wb = (i - j) / (float)n;
+                        float wc = j / (float)n;
+                        grid[i, j] = GetOrAddWelded(a * wa + b * wb + c * wc);
+                    }
+                }
+
+                for (int i = 0; i < n; i++)
+                {
+                    for (int j = 0; j <= i; j++)
+                    {
+                        mesh.Triangles.Add(new TeddyTriangle(grid[i, j], grid[i + 1, j], grid[i + 1, j + 1]));
+                        if (j < i)
+                        {
+                            mesh.Triangles.Add(new TeddyTriangle(grid[i, j], grid[i + 1, j + 1], grid[i, j + 1]));
+                        }
+                    }
+                }
+            }
+
+            Vector3 apex = new Vector3(0f, halfHeight, 0f);
+            Vector3 bFL = new Vector3(-halfWidth, -halfHeight, halfWidth);
+            Vector3 bFR = new Vector3(halfWidth, -halfHeight, halfWidth);
+            Vector3 bBR = new Vector3(halfWidth, -halfHeight, -halfWidth);
+            Vector3 bBL = new Vector3(-halfWidth, -halfHeight, -halfWidth);
+
+            // 4 mặt bên tam giác hướng pháp tuyến ra ngoài (CCW)
+            AddSubdividedTriFace(apex, bFL, bFR, subdivisions); // Mặt trước (+Z)
+            AddSubdividedTriFace(apex, bFR, bBR, subdivisions); // Mặt phải (+X)
+            AddSubdividedTriFace(apex, bBR, bBL, subdivisions); // Mặt sau (-Z)
+            AddSubdividedTriFace(apex, bBL, bFL, subdivisions); // Mặt trái (-X)
+
+            // Mặt đáy vuông hướng pháp tuyến xuống dưới (-Y, CCW khi nhìn từ dưới lên)
+            int[,] baseGrid = new int[subdivisions + 1, subdivisions + 1];
+            for (int u = 0; u <= subdivisions; u++)
+            {
+                float fu = u / (float)subdivisions;
+                for (int v = 0; v <= subdivisions; v++)
+                {
+                    float fv = v / (float)subdivisions;
+                    Vector3 topEdge = Vector3.Lerp(bFL, bBL, fu);
+                    Vector3 botEdge = Vector3.Lerp(bFR, bBR, fu);
+                    baseGrid[u, v] = GetOrAddWelded(Vector3.Lerp(topEdge, botEdge, fv));
+                }
+            }
+
+            for (int u = 0; u < subdivisions; u++)
+            {
+                for (int v = 0; v < subdivisions; v++)
+                {
+                    int i00 = baseGrid[u, v];
+                    int i10 = baseGrid[u + 1, v];
+                    int i11 = baseGrid[u + 1, v + 1];
+                    int i01 = baseGrid[u, v + 1];
+                    mesh.Triangles.Add(new TeddyTriangle(i00, i10, i11));
+                    mesh.Triangles.Add(new TeddyTriangle(i00, i11, i01));
+                }
+            }
+
+            // Trục xương sống 3D nối tâm trọng lực tới đỉnh chóp, tâm đáy và 4 góc đáy
+            Vector3 center = new Vector3(0f, -halfHeight * 0.35f, 0f);
+            mesh.SpineVertices.Add(center);
+            mesh.SpineVertices.Add(apex);
+            mesh.SpineVertices.Add(new Vector3(0f, -halfHeight, 0f));
+            mesh.SpineVertices.Add(bFL);
+            mesh.SpineVertices.Add(bFR);
+            mesh.SpineVertices.Add(bBR);
+            mesh.SpineVertices.Add(bBL);
+            for (int k = 1; k < mesh.SpineVertices.Count; k++)
+                mesh.SpineEdges.Add((0, k));
+
+            mesh.BuildConnectivity();
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Tạo Khối Ngôi Sao 5 Cánh 3D Đa Diện Nổi (Faceted 3D Star — 20 mặt vát kim cương, đa tạp kín χ = 2).
+        /// </summary>
+        public static TeddyMesh CreateStar3D(float outerRadius = 125f, int subdivisions = 4)
+        {
+            TeddyMesh mesh = new TeddyMesh
+            {
+                BaseColor = Color.FromArgb(245, 158, 11)
+            };
+
+            float innerRadius = outerRadius * 0.42f;
+            float zPeak = outerRadius * 0.36f;
+
+            var weldMap = new Dictionary<(int, int, int), int>();
+            int GetOrAddWelded(Vector3 p)
+            {
+                var key = ((int)MathF.Round(p.X * 64f), (int)MathF.Round(p.Y * 64f), (int)MathF.Round(p.Z * 64f));
+                if (weldMap.TryGetValue(key, out int idx)) return idx;
+                idx = mesh.Vertices.Count;
+                mesh.Vertices.Add(p);
+                weldMap[key] = idx;
+                return idx;
+            }
+
+            void AddSubdividedTriFace(Vector3 a, Vector3 b, Vector3 c, int n)
+            {
+                int[,] grid = new int[n + 1, n + 1];
+                for (int i = 0; i <= n; i++)
+                {
+                    for (int j = 0; j <= i; j++)
+                    {
+                        float wa = (n - i) / (float)n;
+                        float wb = (i - j) / (float)n;
+                        float wc = j / (float)n;
+                        grid[i, j] = GetOrAddWelded(a * wa + b * wb + c * wc);
+                    }
+                }
+
+                for (int i = 0; i < n; i++)
+                {
+                    for (int j = 0; j <= i; j++)
+                    {
+                        mesh.Triangles.Add(new TeddyTriangle(grid[i, j], grid[i + 1, j], grid[i + 1, j + 1]));
+                        if (j < i)
+                        {
+                            mesh.Triangles.Add(new TeddyTriangle(grid[i, j], grid[i + 1, j + 1], grid[i, j + 1]));
+                        }
+                    }
+                }
+            }
+
+            Vector3[] ring = new Vector3[10];
+            for (int k = 0; k < 10; k++)
+            {
+                // Đỉnh 0 hướng thẳng lên trên (+Y), duyệt ngược chiều kim đồng hồ (CCW) trong mặt phẳng XY
+                float ang = MathF.PI * 0.5f + k * (MathF.PI / 5f);
+                float r = (k % 2 == 0) ? outerRadius : innerRadius;
+                ring[k] = new Vector3(r * MathF.Cos(ang), r * MathF.Sin(ang), 0f);
+            }
+
+            Vector3 frontPeak = new Vector3(0f, 0f, zPeak);
+            Vector3 backPeak = new Vector3(0f, 0f, -zPeak);
+
+            for (int k = 0; k < 10; k++)
+            {
+                int next = (k + 1) % 10;
+                AddSubdividedTriFace(frontPeak, ring[k], ring[next], subdivisions); // Mặt vát phía trước (+Z)
+                AddSubdividedTriFace(backPeak, ring[next], ring[k], subdivisions);  // Mặt vát phía sau (-Z)
+            }
+
+            // Trục xương sống 3D hình sao: Tâm O nối tới 5 đỉnh cánh sao và 2 đỉnh nổi trước/sau
+            mesh.SpineVertices.Add(Vector3.Zero);
+            for (int k = 0; k < 10; k += 2)
+                mesh.SpineVertices.Add(ring[k]);
+            mesh.SpineVertices.Add(frontPeak);
+            mesh.SpineVertices.Add(backPeak);
+            for (int k = 1; k < mesh.SpineVertices.Count; k++)
+                mesh.SpineEdges.Add((0, k));
+
+            mesh.BuildConnectivity();
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Tạo Khối Hình Thang / Chóp Cụt Cân 3D (Trapezoidal Frustum — 12 cạnh khung chính sắc nét, đa tạp kín χ = 2).
+        /// </summary>
+        public static TeddyMesh CreateTrapezoid3D(
+            float bottomHalfW = 122f,
+            float topHalfW = 68f,
+            float halfHeight = 92f,
+            float bottomHalfD = 96f,
+            int subdivisions = 6)
+        {
+            TeddyMesh mesh = new TeddyMesh
+            {
+                BaseColor = Color.FromArgb(139, 92, 246)
+            };
+
+            float topHalfD = bottomHalfD * 0.68f;
+            var vertMap = new Dictionary<(int, int, int), int>();
+
+            int GetOrAddVertex(int gx, int gy, int gz)
+            {
+                var key = (gx, gy, gz);
+                if (vertMap.TryGetValue(key, out int idx))
+                    return idx;
+
+                float ty = gy / (float)subdivisions;
+                float halfW = bottomHalfW + (topHalfW - bottomHalfW) * ty;
+                float halfD = bottomHalfD + (topHalfD - bottomHalfD) * ty;
+
+                float fx = -halfW + (2f * halfW * gx / subdivisions);
+                float fy = -halfHeight + (2f * halfHeight * ty);
+                float fz = -halfD + (2f * halfD * gz / subdivisions);
+
+                idx = mesh.Vertices.Count;
+                mesh.Vertices.Add(new Vector3(fx, fy, fz));
+                vertMap[key] = idx;
+                return idx;
+            }
+
+            void AddFaceGrid(Func<int, int, (int, int, int)> coordFunc, bool flipWinding)
+            {
+                for (int u = 0; u < subdivisions; u++)
+                {
+                    for (int v = 0; v < subdivisions; v++)
+                    {
+                        var c00 = coordFunc(u, v);
+                        var c10 = coordFunc(u + 1, v);
+                        var c11 = coordFunc(u + 1, v + 1);
+                        var c01 = coordFunc(u, v + 1);
+
+                        int i00 = GetOrAddVertex(c00.Item1, c00.Item2, c00.Item3);
+                        int i10 = GetOrAddVertex(c10.Item1, c10.Item2, c10.Item3);
+                        int i11 = GetOrAddVertex(c11.Item1, c11.Item2, c11.Item3);
+                        int i01 = GetOrAddVertex(c01.Item1, c01.Item2, c01.Item3);
+
+                        if (!flipWinding)
+                        {
+                            mesh.Triangles.Add(new TeddyTriangle(i00, i10, i11));
+                            mesh.Triangles.Add(new TeddyTriangle(i00, i11, i01));
+                        }
+                        else
+                        {
+                            mesh.Triangles.Add(new TeddyTriangle(i00, i11, i10));
+                            mesh.Triangles.Add(new TeddyTriangle(i00, i01, i11));
+                        }
+                    }
+                }
+            }
+
+            int N = subdivisions;
+            AddFaceGrid((u, v) => (u, v, N), false); // Mặt trước (+Z)
+            AddFaceGrid((u, v) => (u, v, 0), true);  // Mặt sau (-Z)
+            AddFaceGrid((u, v) => (N, u, v), false); // Mặt phải (+X)
+            AddFaceGrid((u, v) => (0, u, v), true);  // Mặt trái (-X)
+            AddFaceGrid((u, v) => (u, N, v), true);  // Mặt trên (+Y)
+            AddFaceGrid((u, v) => (u, 0, v), false); // Mặt dưới (-Y)
+
+            float midHalfW = 0.5f * (bottomHalfW + topHalfW);
+            float midHalfD = 0.5f * (bottomHalfD + topHalfD);
+            mesh.SpineVertices.Add(Vector3.Zero);
+            mesh.SpineVertices.Add(new Vector3(midHalfW, 0f, 0f));
+            mesh.SpineVertices.Add(new Vector3(-midHalfW, 0f, 0f));
+            mesh.SpineVertices.Add(new Vector3(0f, halfHeight, 0f));
+            mesh.SpineVertices.Add(new Vector3(0f, -halfHeight, 0f));
+            mesh.SpineVertices.Add(new Vector3(0f, 0f, midHalfD));
+            mesh.SpineVertices.Add(new Vector3(0f, 0f, -midHalfD));
+            for (int k = 1; k <= 6; k++)
+                mesh.SpineEdges.Add((0, k));
+
+            mesh.BuildConnectivity();
+            mesh.RecalculateNormals();
+            return mesh;
+        }
     }
 }

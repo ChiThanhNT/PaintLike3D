@@ -605,9 +605,11 @@ namespace PaintLike.Teddy
                     }
                     else if (leftFront && rightFront && edge.TriLeft >= 0 && edge.TriRight >= 0)
                     {
-                        // Cạnh gờ sắc nét (Crease edge) khi góc giữa 2 mặt lớn
+                        // Cạnh gờ sắc nét (Crease edge) khi góc giữa 2 mặt lớn (hoặc gờ vát đa diện Ngôi sao / Chóp / Hình thang)
+                        bool isPolyFacetPreset = mesh.SourcePresetKey == "Star" || mesh.SourcePresetKey == "Triangle" || mesh.SourcePresetKey == "Trapezoid" || mesh.SourcePresetKey == "Cube";
+                        float creaseDotThresh = isPolyFacetPreset ? 0.94f : 0.45f;
                         float dot = Vector3.Dot(mesh.Triangles[edge.TriLeft].FaceNormal, mesh.Triangles[edge.TriRight].FaceNormal);
-                        if (dot < 0.45f)
+                        if (dot < creaseDotThresh)
                         {
                             Vector3 pA = screenVerts[edge.A];
                             Vector3 pB = screenVerts[edge.B];
@@ -698,10 +700,14 @@ namespace PaintLike.Teddy
             if (mesh.SpineVertices.Count > 0)
             {
                 bool isOrthogonalPoleSpine =
-                    (mesh.SourcePresetKey == "Sphere" || mesh.SourcePresetKey == "Cube") &&
+                    (mesh.SourcePresetKey == "Sphere" ||
+                     mesh.SourcePresetKey == "Cube" ||
+                     mesh.SourcePresetKey == "Triangle" ||
+                     mesh.SourcePresetKey == "Star" ||
+                     mesh.SourcePresetKey == "Trapezoid") &&
                     !mesh.HasTopologyModified &&
-                    mesh.SpineVertices.Count == 7 &&
-                    mesh.SpineEdges.Count == 6;
+                    mesh.SpineVertices.Count >= 5 &&
+                    mesh.SpineEdges.TrueForAll(e => e.A == 0);
 
                 Vector3 minW = new Vector3(float.MaxValue);
                 Vector3 maxW = new Vector3(float.MinValue);
@@ -1020,9 +1026,10 @@ namespace PaintLike.Teddy
             string preset = mesh.SourcePresetKey ?? "";
 
             // -----------------------------------------------------------------
-            // TRƯỜNG HỢP 1: KHỐI HỘP (CUBE) — Chỉ vẽ đúng 12 cạnh khung chính
+            // TRƯỜNG HỢP 1: CÁC KHỐI ĐA DIỆN PHẲNG (CUBE, TAM GIÁC/CHÓP, NGÔI SAO, HÌNH THANG)
+            // Chỉ vẽ đúng các cạnh gờ chính giao giữa các mặt phẳng (đổi màu phần bị che)
             // -----------------------------------------------------------------
-            if (preset == "Cube")
+            if (preset == "Cube" || preset == "Triangle" || preset == "Star" || preset == "Trapezoid")
             {
                 foreach (var edge in mesh.Edges)
                 {
@@ -1035,7 +1042,7 @@ namespace PaintLike.Teddy
                     if (!isSharpPrincipalEdge && edge.TriLeft >= 0 && edge.TriRight >= 0)
                     {
                         float dot = Vector3.Dot(mesh.Triangles[edge.TriLeft].FaceNormal, mesh.Triangles[edge.TriRight].FaceNormal);
-                        isSharpPrincipalEdge = dot < 0.65f;
+                        isSharpPrincipalEdge = dot < 0.94f;
                     }
 
                     if (!isSharpPrincipalEdge)

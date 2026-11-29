@@ -298,41 +298,97 @@ namespace PaintLike.Teddy
                 return created;
             }
 
-            // 2. Trường hợp Khối Hộp chưa biến đổi & chưa xoay thủ công (Camera đang nhìn trực diện): khôi phục Hình Vuông 2D gốc
+            // 2. Trường hợp Khối Đa diện chuẩn (Khối Hộp, Tam Giác, Ngôi Sao, Hình Thang) chưa biến đổi & chưa xoay thủ công: khôi phục hình 2D gốc
             if (!mesh.HasTopologyModified &&
                 !mesh.HasUserRotated &&
-                mesh.SourcePresetKey == "Cube" &&
+                (mesh.SourcePresetKey == "Cube" ||
+                 mesh.SourcePresetKey == "Triangle" ||
+                 mesh.SourcePresetKey == "Star" ||
+                 mesh.SourcePresetKey == "Trapezoid") &&
                 MathF.Abs(camera.Rotation.W) > 0.998f)
             {
-                float maxCornerDist = 0f;
+                float maxVertDist = 0f;
                 foreach (var v in mesh.Vertices)
                 {
                     float d = Vector3.Distance(v, centerWorld);
-                    if (d > maxCornerDist) maxCornerDist = d;
+                    if (d > maxVertDist) maxVertDist = d;
                 }
-                float halfSizeWorld = maxCornerDist / MathF.Sqrt(3f);
-                float halfPx = Math.Clamp(halfSizeWorld * camera.Zoom, 18f, 900f);
 
-                PointF[] corners = new PointF[]
+                List<PointF> restoredPts;
+                string labelPrefix;
+
+                if (mesh.SourcePresetKey == "Triangle")
                 {
-                    new PointF(center2D.X - halfPx, center2D.Y - halfPx),
-                    new PointF(center2D.X + halfPx, center2D.Y - halfPx),
-                    new PointF(center2D.X + halfPx, center2D.Y + halfPx),
-                    new PointF(center2D.X - halfPx, center2D.Y + halfPx),
-                    new PointF(center2D.X - halfPx, center2D.Y - halfPx)
-                };
-                var sqPts = TeddyCutPatternGenerator.SubdivideSharpPolyline(corners, 10f);
-                if (StrokeProcessor.Distance(sqPts[0], sqPts[sqPts.Count - 1]) > 1.0f)
-                    sqPts.Add(sqPts[0]);
+                    float halfPx = Math.Clamp((maxVertDist / MathF.Sqrt(2.5f)) * camera.Zoom, 18f, 900f);
+                    float halfW = halfPx * 1.08f;
+                    float halfH = halfPx * 0.98f;
+                    PointF[] triCorners =
+                    {
+                        new(center2D.X, center2D.Y - halfH),
+                        new(center2D.X + halfW, center2D.Y + halfH),
+                        new(center2D.X - halfW, center2D.Y + halfH),
+                        new(center2D.X, center2D.Y - halfH)
+                    };
+                    restoredPts = TeddyCutPatternGenerator.SubdivideSharpPolyline(triCorners, 9f);
+                    labelPrefix = "2D: Tam Giác";
+                }
+                else if (mesh.SourcePresetKey == "Star")
+                {
+                    float outerPx = Math.Clamp(maxVertDist * camera.Zoom, 20f, 900f);
+                    float innerPx = outerPx * 0.42f;
+                    PointF[] starCorners = new PointF[11];
+                    for (int i = 0; i <= 10; i++)
+                    {
+                        float ang = -MathF.PI * 0.5f + (i % 10) * (MathF.PI / 5f);
+                        float r = (i % 2 == 0) ? outerPx : innerPx;
+                        starCorners[i] = new PointF(center2D.X + r * MathF.Cos(ang), center2D.Y + r * MathF.Sin(ang));
+                    }
+                    restoredPts = TeddyCutPatternGenerator.SubdivideSharpPolyline(starCorners, 9f);
+                    labelPrefix = "2D: Ngôi Sao";
+                }
+                else if (mesh.SourcePresetKey == "Trapezoid")
+                {
+                    float botHalfPx = Math.Clamp((maxVertDist / 1.52f) * camera.Zoom, 20f, 900f);
+                    float topHalfPx = botHalfPx * 0.56f;
+                    float halfHPx = botHalfPx * 0.75f;
+                    PointF[] trapCorners =
+                    {
+                        new(center2D.X - topHalfPx, center2D.Y - halfHPx),
+                        new(center2D.X + topHalfPx, center2D.Y - halfHPx),
+                        new(center2D.X + botHalfPx, center2D.Y + halfHPx),
+                        new(center2D.X - botHalfPx, center2D.Y + halfHPx),
+                        new(center2D.X - topHalfPx, center2D.Y - halfHPx)
+                    };
+                    restoredPts = TeddyCutPatternGenerator.SubdivideSharpPolyline(trapCorners, 9f);
+                    labelPrefix = "2D: Hình Thang";
+                }
+                else
+                {
+                    float halfSizeWorld = maxVertDist / MathF.Sqrt(3f);
+                    float halfPx = Math.Clamp(halfSizeWorld * camera.Zoom, 18f, 900f);
+                    PointF[] sqCorners =
+                    {
+                        new(center2D.X - halfPx, center2D.Y - halfPx),
+                        new(center2D.X + halfPx, center2D.Y - halfPx),
+                        new(center2D.X + halfPx, center2D.Y + halfPx),
+                        new(center2D.X - halfPx, center2D.Y + halfPx),
+                        new(center2D.X - halfPx, center2D.Y - halfPx)
+                    };
+                    restoredPts = TeddyCutPatternGenerator.SubdivideSharpPolyline(sqCorners, 10f);
+                    labelPrefix = "2D: Khối Hộp";
+                }
 
-                var cbStroke = CreateClosed2DStrokeFromLoop(
-                    sqPts,
+                if (StrokeProcessor.Distance(restoredPts[0], restoredPts[restoredPts.Count - 1]) > 1.0f)
+                    restoredPts.Add(restoredPts[0]);
+
+                var polyStroke = CreateClosed2DStrokeFromLoop(
+                    restoredPts,
                     mesh.BaseColor,
-                    presetKey: "Cube",
-                    labelPrefix: "2D: Khối Hộp");
-                Strokes.Add(cbStroke);
-                SelectedStroke = cbStroke;
-                created.Add(cbStroke);
+                    presetKey: mesh.SourcePresetKey,
+                    labelPrefix: labelPrefix);
+                Strokes.Add(polyStroke);
+                SelectedStroke = polyStroke;
+                created.Add(polyStroke);
                 return created;
             }
 
