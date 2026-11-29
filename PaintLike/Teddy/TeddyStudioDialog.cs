@@ -274,7 +274,7 @@ namespace PaintLike.Teddy
             _btnStyleSmooth.Click += (s, e) => SetRenderStyle(TeddyRenderStyle.SmoothShaded);
 
             _btnStyleWire = CreateRibbonButton(_panelTopRibbon, new Rectangle(591, 11, 101, 29), IconType.Hexagon, "Lưới + Spine", ButtonVariant.Default,
-                "Hiển thị lưới tam giác và Trục Xương Sống (Chordal Axis / Spine)");
+                "Hiển thị Lưới tam giác + Nét trục chính + Trục Xương Sống (Spine) trong suốt, tự động đổi màu các cạnh & trục bị che khuất!");
             _btnStyleWire.Click += (s, e) => SetRenderStyle(TeddyRenderStyle.WireframeSpine);
 
             _btnResetCam = CreateRibbonButton(_panelTopRibbon, new Rectangle(384, 44, 74, 28), IconType.ZoomIn, "Góc gốc", ButtonVariant.Default,
@@ -1520,6 +1520,7 @@ namespace PaintLike.Teddy
                             _lastAlgoName = "Extrude / Cavity";
                             if (extMesh != null)
                             {
+                                extMesh.SourcePresetKey = candidate.SourcePresetKey;
                                 extMesh.HasTopologyModified = true;
                                 _sceneMeshes.Add(extMesh);
                                 _selectedMesh = extMesh;
@@ -1574,6 +1575,7 @@ namespace PaintLike.Teddy
                 _lastAlgoName = "Extrude / Cavity";
                 if (extrudedMesh != null)
                 {
+                    extrudedMesh.SourcePresetKey = ringMesh.SourcePresetKey;
                     extrudedMesh.HasTopologyModified = true;
                     _sceneMeshes.Add(extrudedMesh);
                     _selectedMesh = extrudedMesh;

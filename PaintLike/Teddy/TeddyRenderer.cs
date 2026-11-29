@@ -154,6 +154,13 @@ namespace PaintLike.Teddy
                 if (float.IsPositiveInfinity(minNeighborMaxZ)) return true;
                 return viewZ >= minNeighborMaxZ - depthBias;
             }
+
+            public float GetFrontDepthAt(float screenX, float screenY)
+            {
+                int cc = Math.Clamp((int)MathF.Round(screenX / _cellSize), 0, _cols - 1);
+                int rr = Math.Clamp((int)MathF.Round(screenY / _cellSize), 0, _rows - 1);
+                return _maxViewZ[rr * _cols + cc];
+            }
         }
 
         private struct RenderTri
@@ -305,7 +312,16 @@ namespace PaintLike.Teddy
 
                 if (style == TeddyRenderStyle.WireframeSpine)
                 {
-                    DrawWireframeAndSpine(g, mesh, camera, viewport, visibleTris, polyPts);
+                    DrawWireframeAndSpine(
+                        g,
+                        mesh,
+                        camera,
+                        viewport,
+                        screenVerts,
+                        isFrontFacing,
+                        isGhostPiece,
+                        isOpenHollow,
+                        isGhostPiece ? null : zBuf);
                 }
                 else
                 {
@@ -376,10 +392,10 @@ namespace PaintLike.Teddy
                     {
                         DrawPenAndInkSilhouettes(g, mesh, screenVerts, isFrontFacing, isGhostPiece, isOpenHollow, isGhostPiece ? null : zBuf);
                     }
-                }
 
-                // Vẽ các nét trang trí trên bề mặt 3D và đường viền đánh dấu vị trí mặt cắt (có khử nét khuất Z-Buffer)
-                DrawSurfaceLines(g, mesh, camera, viewport, isGhostPiece, cutSurfaceViewMode, isGhostPiece ? null : zBuf);
+                    // Vẽ các nét trang trí trên bề mặt 3D và đường viền đánh dấu vị trí mặt cắt (có khử nét khuất Z-Buffer)
+                    DrawSurfaceLines(g, mesh, camera, viewport, isGhostPiece, cutSurfaceViewMode, isGhostPiece ? null : zBuf);
+                }
             }
 
             // Vẽ nét bút 2D người dùng đang kéo trên màn hình
@@ -608,45 +624,201 @@ namespace PaintLike.Teddy
             TeddyMesh mesh,
             VirtualTrackballCamera camera,
             Size viewport,
-            List<RenderTri> tris,
-            PointF[] polyPts)
+            Vector3[] screenVerts,
+            bool[] isFrontFacing,
+            bool isGhostPiece,
+            bool isOpenHollow,
+            SoftwareDepthBuffer? zBuf)
         {
-            using (SolidBrush faceBrush = new SolidBrush(Color.FromArgb(38, 79, 70, 229)))
-            using (Pen wirePen = new Pen(Color.FromArgb(145, 37, 99, 235), 1.0f))
+            int edgeCount = mesh.Edges.Count;
+            int frontWireAlpha = edgeCount > 6000 ? 54 : (edgeCount > 1800 ? 88 : 128);
+            int backWireAlpha = edgeCount > 6000 ? 34 : (edgeCount > 1800 ? 55 : 78);
+            float wireW = edgeCount > 6000 ? 0.72f : (edgeCount > 1800 ? 0.82f : 0.92f);
+
+            if (isGhostPiece)
             {
-                foreach (var rt in tris)
+                frontWireAlpha = (int)(frontWireAlpha * 0.55f);
+                backWireAlpha = (int)(backWireAlpha * 0.55f);
+            }
+
+            // 1. Vẽ toàn bộ Lưới Tam Giác (cạnh mặt sau / phần bị che vẽ màu Cam Đỏ trước, cạnh mặt trước vẽ màu Xanh Dương sau)
+            using (Pen backWirePen = new Pen(Color.FromArgb(backWireAlpha, 234, 88, 12), wireW))
+            using (Pen frontWirePen = new Pen(Color.FromArgb(frontWireAlpha, 37, 99, 235), wireW))
+            {
+                var frontEdges = new List<(PointF A, PointF B)>(edgeCount);
+
+                foreach (var edge in mesh.Edges)
                 {
-                    if (rt.ViewNormal.Z < 0f) continue;
-                    polyPts[0] = rt.P0;
-                    polyPts[1] = rt.P1;
-                    polyPts[2] = rt.P2;
-                    g.FillPolygon(faceBrush, polyPts);
-                    g.DrawPolygon(wirePen, polyPts);
+                    bool leftCap = edge.TriLeft >= 0 && mesh.Triangles[edge.TriLeft].IsCutCap;
+                    bool rightCap = edge.TriRight >= 0 && mesh.Triangles[edge.TriRight].IsCutCap;
+                    if (isOpenHollow && (leftCap || rightCap))
+                        continue;
+
+                    Vector3 sA = screenVerts[edge.A];
+                    Vector3 sB = screenVerts[edge.B];
+                    Vector3 sM = (sA + sB) * 0.5f;
+
+                    bool locallyFront = (edge.TriLeft >= 0 && isFrontFacing[edge.TriLeft]) ||
+                                        (edge.TriRight >= 0 && isFrontFacing[edge.TriRight]);
+                    bool isVis = locallyFront && (zBuf == null || zBuf.IsPointVisible(sM.X, sM.Y, sM.Z, depthBias: 6.5f));
+
+                    PointF pA = new PointF(sA.X, sA.Y);
+                    PointF pB = new PointF(sB.X, sB.Y);
+
+                    if (isVis)
+                    {
+                        frontEdges.Add((pA, pB));
+                    }
+                    else
+                    {
+                        g.DrawLine(backWirePen, pA, pB);
+                    }
+                }
+
+                for (int i = 0; i < frontEdges.Count; i++)
+                {
+                    var (pA, pB) = frontEdges[i];
+                    g.DrawLine(frontWirePen, pA, pB);
                 }
             }
 
-            // Vẽ trục xương sống Chordal Axis (Spine - Hình 13e) nổi bật bằng màu Vàng Cam / Hồng Đỏ
+            // 2. Vẽ Khung Nét Trục Chính & Đường Viền Bao Ngoài (mặt trước nét đậm, phần bị che đổi sang màu tương phản nét đứt)
+            DrawPresetPrincipalAxesHiddenLine(
+                g,
+                mesh,
+                camera,
+                viewport,
+                screenVerts,
+                isFrontFacing,
+                isGhostPiece,
+                isOpenHollow,
+                zBuf);
+
+            // 3. Vẽ Trục Xương Sống 3D (Chordal Axis / Spine): nhánh phía trước màu Vàng Cam liền, nhánh bị che đổi sang màu Tím nét đứt
             if (mesh.SpineVertices.Count > 0)
             {
-                using (Pen spinePen = new Pen(Color.FromArgb(245, 158, 11), 3.0f))
-                using (SolidBrush nodeBrush = new SolidBrush(Color.FromArgb(239, 68, 68)))
+                bool isOrthogonalPoleSpine =
+                    (mesh.SourcePresetKey == "Sphere" || mesh.SourcePresetKey == "Cube") &&
+                    !mesh.HasTopologyModified &&
+                    mesh.SpineVertices.Count == 7 &&
+                    mesh.SpineEdges.Count == 6;
+
+                Vector3 minW = new Vector3(float.MaxValue);
+                Vector3 maxW = new Vector3(float.MinValue);
+                foreach (var v in mesh.Vertices)
                 {
-                    foreach (var se in mesh.SpineEdges)
+                    minW = Vector3.Min(minW, v);
+                    maxW = Vector3.Max(maxW, v);
+                }
+                Vector3 span = maxW - minW;
+                float minSpan = MathF.Min(span.X, MathF.Min(span.Y, span.Z));
+                float maxSelfSkinCover = MathF.Max(28f, minSpan * 0.62f);
+
+                int alphaSpineFront = isGhostPiece ? 130 : 250;
+                int alphaSpineBack = isGhostPiece ? 115 : 230;
+
+                using Pen frontSpinePen = new Pen(Color.FromArgb(alphaSpineFront, 245, 158, 11), 3.1f)
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round,
+                    LineJoin = LineJoin.Round
+                };
+                using Pen occludedSpinePen = new Pen(Color.FromArgb(alphaSpineBack, 147, 51, 234), 2.35f)
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round,
+                    LineJoin = LineJoin.Round,
+                    DashPattern = new float[] { 4.2f, 2.8f }
+                };
+                using SolidBrush frontNodeBrush = new SolidBrush(Color.FromArgb(alphaSpineFront, 239, 68, 68));
+                using SolidBrush occludedNodeBrush = new SolidBrush(Color.FromArgb(alphaSpineBack, 147, 51, 234));
+                using Pen nodeBorderPen = new Pen(Color.White, 1.2f);
+
+                float originViewZ = camera.WorldToView(mesh.SpineVertices[0]).Z;
+
+                foreach (var se in mesh.SpineEdges)
+                {
+                    if (se.A < 0 || se.A >= mesh.SpineVertices.Count ||
+                        se.B < 0 || se.B >= mesh.SpineVertices.Count)
+                        continue;
+
+                    Vector3 wA = mesh.SpineVertices[se.A];
+                    Vector3 wB = mesh.SpineVertices[se.B];
+                    Vector3 pA = camera.ProjectToScreen(wA, viewport);
+                    Vector3 pB = camera.ProjectToScreen(wB, viewport);
+                    Vector3 pM = (pA + pB) * 0.5f;
+
+                    bool spineVisible;
+                    if (isOrthogonalPoleSpine)
                     {
-                        if (se.A >= 0 && se.A < mesh.SpineVertices.Count &&
-                            se.B >= 0 && se.B < mesh.SpineVertices.Count)
-                        {
-                            Vector3 pA = camera.ProjectToScreen(mesh.SpineVertices[se.A], viewport);
-                            Vector3 pB = camera.ProjectToScreen(mesh.SpineVertices[se.B], viewport);
-                            g.DrawLine(spinePen, pA.X, pA.Y, pB.X, pB.Y);
-                        }
+                        // Nửa trục hướng về phía người nhìn là mặt trước; nửa trục hướng ra mặt sau khối là phần bị che
+                        bool pointsTowardCamera = pB.Z >= originViewZ - 0.5f;
+                        bool tipBlockedByOtherMesh = zBuf != null && !zBuf.IsPointVisible(pB.X, pB.Y, pB.Z, depthBias: 9.0f);
+                        spineVisible = pointsTowardCamera && !tipBlockedByOtherMesh;
+                    }
+                    else if (zBuf != null)
+                    {
+                        float frontZ = zBuf.GetFrontDepthAt(pM.X, pM.Y);
+                        spineVisible = float.IsNegativeInfinity(frontZ) || (frontZ - pM.Z) <= maxSelfSkinCover;
+                    }
+                    else
+                    {
+                        spineVisible = true;
                     }
 
-                    foreach (var sv in mesh.SpineVertices)
+                    g.DrawLine(spineVisible ? frontSpinePen : occludedSpinePen, pA.X, pA.Y, pB.X, pB.Y);
+                }
+
+                var drawnNodeScreenPts = new List<PointF>(32);
+                int[] spineDegree = new int[mesh.SpineVertices.Count];
+                foreach (var se in mesh.SpineEdges)
+                {
+                    if (se.A >= 0 && se.A < spineDegree.Length) spineDegree[se.A]++;
+                    if (se.B >= 0 && se.B < spineDegree.Length) spineDegree[se.B]++;
+                }
+
+                for (int i = 0; i < mesh.SpineVertices.Count; i++)
+                {
+                    Vector3 sv = mesh.SpineVertices[i];
+                    Vector3 p = camera.ProjectToScreen(sv, viewport);
+                    PointF sp2 = new PointF(p.X, p.Y);
+
+                    bool isKeyJunctionOrTip = isOrthogonalPoleSpine || spineDegree[i] != 2;
+                    if (!isKeyJunctionOrTip)
                     {
-                        Vector3 p = camera.ProjectToScreen(sv, viewport);
-                        g.FillEllipse(nodeBrush, p.X - 3.5f, p.Y - 3.5f, 7f, 7f);
+                        bool tooClose = false;
+                        for (int k = 0; k < drawnNodeScreenPts.Count; k++)
+                        {
+                            float dx = sp2.X - drawnNodeScreenPts[k].X;
+                            float dy = sp2.Y - drawnNodeScreenPts[k].Y;
+                            if (dx * dx + dy * dy < 15f * 15f)
+                            {
+                                tooClose = true;
+                                break;
+                            }
+                        }
+                        if (tooClose) continue;
                     }
+                    drawnNodeScreenPts.Add(sp2);
+
+                    bool nodeVisible;
+                    if (isOrthogonalPoleSpine)
+                    {
+                        nodeVisible = i == 0 || (p.Z >= originViewZ - 0.5f && (zBuf == null || zBuf.IsPointVisible(p.X, p.Y, p.Z, 9.0f)));
+                    }
+                    else if (zBuf != null)
+                    {
+                        float frontZ = zBuf.GetFrontDepthAt(p.X, p.Y);
+                        nodeVisible = float.IsNegativeInfinity(frontZ) || (frontZ - p.Z) <= maxSelfSkinCover;
+                    }
+                    else
+                    {
+                        nodeVisible = true;
+                    }
+
+                    float r = i == 0 && isOrthogonalPoleSpine ? 4.2f : 3.2f;
+                    g.FillEllipse(nodeVisible ? frontNodeBrush : occludedNodeBrush, p.X - r, p.Y - r, r * 2f, r * 2f);
+                    g.DrawEllipse(nodeBorderPen, p.X - r, p.Y - r, r * 2f, r * 2f);
                 }
             }
         }
@@ -756,6 +928,742 @@ namespace PaintLike.Teddy
                     if (visibleRun.Count >= 2)
                         g.DrawLines(p, visibleRun.ToArray());
                 }
+            }
+        }
+
+        // =========================================================================
+        // HÌNH KHỐI MẪU 3D: KHUNG NÉT TRỤC CHÍNH TRONG SUỐT & ĐỔI MÀU PHẦN BỊ CHE
+        // =========================================================================
+
+        private static void ComputePrincipalAndOccludedColors(
+            Color baseColor,
+            bool isGhostPiece,
+            out Color frontOuterColor,
+            out Color frontAxisColor,
+            out Color occludedColor)
+        {
+            int alphaOuter = isGhostPiece ? 120 : 255;
+            int alphaAxis = isGhostPiece ? 105 : 232;
+            int alphaOccluded = isGhostPiece ? 95 : 215;
+
+            // Màu nét chính phía trước: hòa sắc độ gốc của khối với Xanh Navy đậm (#1E3A5F) để nổi rõ trên nền sáng
+            int foR = Math.Clamp((int)(baseColor.R * 0.62f + 30f * 0.38f), 18, 220);
+            int foG = Math.Clamp((int)(baseColor.G * 0.62f + 58f * 0.38f), 24, 210);
+            int foB = Math.Clamp((int)(baseColor.B * 0.62f + 95f * 0.38f), 28, 225);
+            frontOuterColor = Color.FromArgb(alphaOuter, foR, foG, foB);
+
+            int faR = Math.Clamp((int)(baseColor.R * 0.76f + 30f * 0.24f), 20, 230);
+            int faG = Math.Clamp((int)(baseColor.G * 0.74f + 58f * 0.26f), 24, 215);
+            int faB = Math.Clamp((int)(baseColor.B * 0.76f + 95f * 0.24f), 28, 230);
+            frontAxisColor = Color.FromArgb(alphaAxis, faR, faG, faB);
+
+            // Màu phần bị che khuất: đổi sang tông màu tương phản rõ rệt (Tông nóng -> Xanh Lam Ngọc; Tông lạnh -> Cam Hổ Phách)
+            bool isWarmBase = baseColor.R > baseColor.B + 30;
+            occludedColor = isWarmBase
+                ? Color.FromArgb(alphaOccluded, 2, 132, 199)   // Sky-Cobalt Blue (#0284C7) tương phản với Cam / Đỏ / Nâu
+                : Color.FromArgb(alphaOccluded, 234, 88, 12);  // Warm Amber-Coral (#EA580C) tương phản với Xanh Dương / Xanh Lá
+        }
+
+        private static void DrawPresetPrincipalAxesHiddenLine(
+            Graphics g,
+            TeddyMesh mesh,
+            VirtualTrackballCamera camera,
+            Size viewport,
+            Vector3[] screenVerts,
+            bool[] isFrontFacing,
+            bool isGhostPiece,
+            bool isOpenHollow,
+            SoftwareDepthBuffer? zBuf)
+        {
+            ComputePrincipalAndOccludedColors(
+                mesh.BaseColor,
+                isGhostPiece,
+                out Color frontOuterColor,
+                out Color frontAxisColor,
+                out Color occludedColor);
+
+            using Pen frontOuterPen = new Pen(frontOuterColor, isGhostPiece ? 2.0f : 2.65f)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round
+            };
+            using Pen frontAxisPen = new Pen(frontAxisColor, isGhostPiece ? 1.6f : 2.05f)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round
+            };
+            using Pen occludedPen = new Pen(occludedColor, isGhostPiece ? 1.5f : 1.85f)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round,
+                DashPattern = new float[] { 4.5f, 3.0f }
+            };
+
+            // Tính tâm và bán kính bao của khối 3D
+            Vector3 minW = new Vector3(float.MaxValue);
+            Vector3 maxW = new Vector3(float.MinValue);
+            foreach (var v in mesh.Vertices)
+            {
+                minW = Vector3.Min(minW, v);
+                maxW = Vector3.Max(maxW, v);
+            }
+            Vector3 centerWorld = (minW + maxW) * 0.5f;
+            Vector3 extents = (maxW - minW) * 0.5f;
+
+            Vector3 localX = Vector3.Normalize(Vector3.Transform(Vector3.UnitX, mesh.LocalRotation));
+            Vector3 localY = Vector3.Normalize(Vector3.Transform(Vector3.UnitY, mesh.LocalRotation));
+            Vector3 localZ = Vector3.Normalize(Vector3.Transform(Vector3.UnitZ, mesh.LocalRotation));
+
+            string preset = mesh.SourcePresetKey ?? "";
+
+            // -----------------------------------------------------------------
+            // TRƯỜNG HỢP 1: KHỐI HỘP (CUBE) — Chỉ vẽ đúng 12 cạnh khung chính
+            // -----------------------------------------------------------------
+            if (preset == "Cube")
+            {
+                foreach (var edge in mesh.Edges)
+                {
+                    bool leftCap = edge.TriLeft >= 0 && mesh.Triangles[edge.TriLeft].IsCutCap;
+                    bool rightCap = edge.TriRight >= 0 && mesh.Triangles[edge.TriRight].IsCutCap;
+                    if (isOpenHollow && (leftCap || rightCap)) continue;
+
+                    bool isBoundary = edge.TriRight < 0 || edge.TriLeft < 0;
+                    bool isSharpPrincipalEdge = isBoundary || (leftCap != rightCap);
+                    if (!isSharpPrincipalEdge && edge.TriLeft >= 0 && edge.TriRight >= 0)
+                    {
+                        float dot = Vector3.Dot(mesh.Triangles[edge.TriLeft].FaceNormal, mesh.Triangles[edge.TriRight].FaceNormal);
+                        isSharpPrincipalEdge = dot < 0.65f;
+                    }
+
+                    if (!isSharpPrincipalEdge)
+                        continue;
+
+                    bool locallyFront = (edge.TriLeft >= 0 && isFrontFacing[edge.TriLeft]) ||
+                                        (edge.TriRight >= 0 && isFrontFacing[edge.TriRight]);
+
+                    DrawDepthSplitSegment3D(
+                        g,
+                        mesh.Vertices[edge.A],
+                        mesh.Vertices[edge.B],
+                        locallyFront,
+                        camera,
+                        viewport,
+                        zBuf,
+                        frontOuterPen,
+                        occludedPen,
+                        depthBias: 7.0f);
+                }
+
+                DrawPresetSurfaceAndCutLinesHiddenAware(g, mesh, centerWorld, camera, viewport, isGhostPiece, zBuf, frontOuterColor, occludedPen);
+                return;
+            }
+
+            // -----------------------------------------------------------------
+            // TRƯỜNG HỢP 2: KHỐI CẦU (SPHERE) CHƯA CẮT/ĐÙN — Đường tròn biên + 3 vòng trục chính (Xích đạo & Kinh tuyến)
+            // -----------------------------------------------------------------
+            if (preset == "Sphere" && !mesh.HasTopologyModified)
+            {
+                float radiusWorld = 0f;
+                foreach (var v in mesh.Vertices)
+                {
+                    float d = Vector3.Distance(v, centerWorld);
+                    if (d > radiusWorld) radiusWorld = d;
+                }
+
+                Quaternion invCam = Quaternion.Conjugate(camera.Rotation);
+                Vector3 camRight = Vector3.Normalize(Vector3.Transform(Vector3.UnitX, invCam));
+                Vector3 camUp = Vector3.Normalize(Vector3.Transform(Vector3.UnitY, invCam));
+
+                // 2a. Đường tròn bao ngoài trực diện Camera
+                const int ringSegs = 72;
+                var outerCircle = new List<(Vector3 Pt, Vector3 Normal)>(ringSegs + 1);
+                for (int i = 0; i <= ringSegs; i++)
+                {
+                    float a = (2f * MathF.PI * i) / ringSegs;
+                    Vector3 dir = camRight * MathF.Cos(a) + camUp * MathF.Sin(a);
+                    outerCircle.Add((centerWorld + dir * radiusWorld, camera.GetCameraForwardInWorld()));
+                }
+                DrawDepthSplitCurveWithNormals(g, outerCircle, camera, viewport, zBuf, frontOuterPen, occludedPen, depthBias: 9.0f, forceLocalFront: true);
+
+                // 2b. Ba vòng tròn lớn trực giao theo 3 mặt phẳng trục chính của Khối Cầu (XZ Xích đạo, YZ & XY Kinh tuyến)
+                (Vector3 U, Vector3 V, Vector3 PlaneNormal)[] greatCircles =
+                {
+                    (localX, localZ, localY), // Vòng Xích đạo ngang XZ
+                    (localY, localZ, localX), // Vòng Kinh tuyến đứng YZ
+                    (localX, localY, localZ)  // Vòng Kinh tuyến chính diện XY
+                };
+
+                foreach (var (uAxis, vAxis, pNorm) in greatCircles)
+                {
+                    // Nếu mặt phẳng kinh tuyến trùng khít với đường tròn biên ngoài (góc lệch < 5°), bỏ qua để không vẽ chồng đôi
+                    float viewDot = MathF.Abs(camera.NormalToView(pNorm).Z);
+                    if (viewDot > 0.996f)
+                        continue;
+
+                    var ring = new List<(Vector3 Pt, Vector3 Normal)>(ringSegs + 1);
+                    for (int i = 0; i <= ringSegs; i++)
+                    {
+                        float a = (2f * MathF.PI * i) / ringSegs;
+                        Vector3 unitDir = Vector3.Normalize(uAxis * MathF.Cos(a) + vAxis * MathF.Sin(a));
+                        ring.Add((centerWorld + unitDir * radiusWorld, unitDir));
+                    }
+                    DrawDepthSplitCurveWithNormals(g, ring, camera, viewport, zBuf, frontAxisPen, occludedPen, depthBias: 6.5f);
+                }
+
+                DrawPresetSurfaceAndCutLinesHiddenAware(g, mesh, centerWorld, camera, viewport, isGhostPiece, zBuf, frontOuterColor, occludedPen);
+                return;
+            }
+
+            // -----------------------------------------------------------------
+            // TRƯỜNG HỢP 3: GẤU TEDDY, QUẢ CHERRY, CON RẮN (& KHỐI CẦU ĐÃ CẮT/BIẾN ĐỔI)
+            // 1) Đường viền Silhouette (cả mặt trước lẫn phần khuất phía sau đổi màu)
+            // 2) Các đường trục sống chính / mặt cắt trục chính tối giản (đổi màu phần bị che)
+            // -----------------------------------------------------------------
+            DrawMeshSilhouettesWithOccludedColor(g, mesh, screenVerts, isFrontFacing, isOpenHollow, camera, viewport, zBuf, frontOuterPen, occludedPen);
+
+            if (preset == "Snake" && !mesh.HasTopologyModified && mesh.DebugInfo != null)
+            {
+                // Con Rắn uốn chữ S: chỉ giữ Đường viền bao ngoài + Trục Sống Lưng Trên (+Z) & Trục Bụng Dưới (-Z) mượt theo dáng chữ S
+                DrawSmoothedSpineSegmentsHiddenAware(
+                    g, mesh.DebugInfo.ElevatedSpineTop3D, localZ,
+                    camera, viewport, zBuf, frontAxisPen, occludedPen, depthBias: 5.5f);
+
+                DrawSmoothedSpineSegmentsHiddenAware(
+                    g, mesh.DebugInfo.ElevatedSpineBottom3D, -localZ,
+                    camera, viewport, zBuf, frontAxisPen, occludedPen, depthBias: 5.5f);
+            }
+            else if (preset == "Cherry" && !mesh.HasTopologyModified)
+            {
+                // Quả Cherry: Vòng trục ngang (Xích đạo) + Vòng trục dọc (Kinh tuyến) đi qua đúng tâm quả Cherry tròn
+                Vector3 berryCenter = centerWorld - localY * (extents.Y * 0.44f);
+                var berryEquators = ExtractChainedPlaneSectionLoops(mesh, berryCenter, localY);
+                foreach (var loop in berryEquators)
+                {
+                    DrawDepthSplitCurveWithNormals(g, loop, camera, viewport, zBuf, frontAxisPen, occludedPen, depthBias: 5.0f);
+                }
+
+                var berryMeridians = ExtractChainedPlaneSectionLoops(mesh, berryCenter, localX);
+                foreach (var loop in berryMeridians)
+                {
+                    DrawDepthSplitCurveWithNormals(g, loop, camera, viewport, zBuf, frontAxisPen, occludedPen, depthBias: 5.0f);
+                }
+            }
+            else
+            {
+                // Gấu Teddy & các mẫu đã cắt/đùn/uốn: Chỉ giữ 2 vòng trục chính trực giao (Trục dọc giữa YZ & Trục ngang thân XZ)
+                var sagittalLoops = ExtractChainedPlaneSectionLoops(mesh, centerWorld, localX);
+                foreach (var loop in sagittalLoops)
+                {
+                    DrawDepthSplitCurveWithNormals(g, loop, camera, viewport, zBuf, frontAxisPen, occludedPen, depthBias: 5.0f);
+                }
+
+                var transverseLoops = ExtractChainedPlaneSectionLoops(mesh, centerWorld, localY);
+                foreach (var loop in transverseLoops)
+                {
+                    DrawDepthSplitCurveWithNormals(g, loop, camera, viewport, zBuf, frontAxisPen, occludedPen, depthBias: 5.0f);
+                }
+            }
+
+            DrawPresetSurfaceAndCutLinesHiddenAware(g, mesh, centerWorld, camera, viewport, isGhostPiece, zBuf, frontOuterColor, occludedPen);
+        }
+
+        private static void DrawMeshSilhouettesWithOccludedColor(
+            Graphics g,
+            TeddyMesh mesh,
+            Vector3[] screenVerts,
+            bool[] isFrontFacing,
+            bool isOpenHollow,
+            VirtualTrackballCamera camera,
+            Size viewport,
+            SoftwareDepthBuffer? zBuf,
+            Pen frontOuterPen,
+            Pen occludedPen)
+        {
+            var silVertexPairs = new List<(int A, int B)>(128);
+
+            foreach (var edge in mesh.Edges)
+            {
+                bool leftCap = edge.TriLeft >= 0 && mesh.Triangles[edge.TriLeft].IsCutCap;
+                bool rightCap = edge.TriRight >= 0 && mesh.Triangles[edge.TriRight].IsCutCap;
+
+                if (isOpenHollow && (leftCap || rightCap))
+                    continue;
+
+                if (leftCap && rightCap)
+                {
+                    float capDot = Vector3.Dot(mesh.Triangles[edge.TriLeft].FaceNormal, mesh.Triangles[edge.TriRight].FaceNormal);
+                    if (capDot < 0.70f)
+                        silVertexPairs.Add((edge.A, edge.B));
+                    continue;
+                }
+
+                bool leftFront = edge.TriLeft >= 0 && isFrontFacing[edge.TriLeft];
+                bool rightFront = edge.TriRight >= 0 && isFrontFacing[edge.TriRight];
+
+                if (leftFront != rightFront || edge.TriRight == -1 || (leftCap != rightCap))
+                {
+                    silVertexPairs.Add((edge.A, edge.B));
+                }
+            }
+
+            // Nối các cạnh Silhouette liên tiếp thành chuỗi đa tuyến dài để nét đứt phần bị che liền mạch, đều đặn
+            var chains = ChainIndexedMeshEdges(silVertexPairs);
+            foreach (var chain in chains)
+            {
+                var ptsWithNorm = new List<(Vector3 Pt, Vector3 Normal)>(chain.Count);
+                foreach (int vIdx in chain)
+                {
+                    ptsWithNorm.Add((mesh.Vertices[vIdx], Vector3.Zero));
+                }
+                DrawDepthSplitCurveWithNormals(
+                    g,
+                    ptsWithNorm,
+                    camera,
+                    viewport,
+                    zBuf,
+                    frontOuterPen,
+                    occludedPen,
+                    depthBias: 8.5f,
+                    forceLocalFront: true);
+            }
+        }
+
+        private static List<List<int>> ChainIndexedMeshEdges(List<(int A, int B)> edges)
+        {
+            var chains = new List<List<int>>();
+            if (edges.Count == 0) return chains;
+
+            var adj = new Dictionary<int, List<(int Neighbor, int EdgeIdx)>>();
+            for (int i = 0; i < edges.Count; i++)
+            {
+                var (a, b) = edges[i];
+                if (!adj.TryGetValue(a, out var la)) { la = new List<(int, int)>(2); adj[a] = la; }
+                if (!adj.TryGetValue(b, out var lb)) { lb = new List<(int, int)>(2); adj[b] = lb; }
+                la.Add((b, i));
+                lb.Add((a, i));
+            }
+
+            bool[] used = new bool[edges.Count];
+
+            // Ưu tiên xuất phát từ đỉnh bậc khác 2 trước (đầu mút hoặc ngã ba), sau đó mới duyệt chu trình kín
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < edges.Count; i++)
+                {
+                    if (used[i]) continue;
+                    int startV = edges[i].A;
+                    if (pass == 0)
+                    {
+                        if (adj[edges[i].A].Count == 2 && adj[edges[i].B].Count == 2)
+                            continue;
+                        if (adj[edges[i].A].Count == 2)
+                            startV = edges[i].B;
+                    }
+
+                    var chain = new List<int>(32) { startV };
+                    int currV = startV;
+                    while (true)
+                    {
+                        int nextV = -1;
+                        int pickEdge = -1;
+                        foreach (var (nb, eIdx) in adj[currV])
+                        {
+                            if (!used[eIdx])
+                            {
+                                nextV = nb;
+                                pickEdge = eIdx;
+                                break;
+                            }
+                        }
+                        if (pickEdge < 0) break;
+                        used[pickEdge] = true;
+                        chain.Add(nextV);
+                        currV = nextV;
+                    }
+
+                    if (chain.Count >= 2)
+                        chains.Add(chain);
+                }
+            }
+
+            return chains;
+        }
+
+        private static void DrawSmoothedSpineSegmentsHiddenAware(
+            Graphics g,
+            List<(Vector3 A, Vector3 B)> segments,
+            Vector3 approxOutwardNormal,
+            VirtualTrackballCamera camera,
+            Size viewport,
+            SoftwareDepthBuffer? zBuf,
+            Pen frontPen,
+            Pen occludedPen,
+            float depthBias)
+        {
+            if (segments == null || segments.Count == 0) return;
+
+            bool localFront = camera.NormalToView(approxOutwardNormal).Z >= -0.02f;
+            var chains = ChainWorldSegments(segments.ConvertAll(s => (s.A, s.B, approxOutwardNormal)));
+            foreach (var chain in chains)
+            {
+                // Làm mượt nhẹ trục sống 3D để loại bỏ gãy khúc quạt tam giác CDT mà vẫn bám đúng tâm đầu-đuôi
+                var smoothed = new List<(Vector3 Pt, Vector3 Normal)>(chain);
+                for (int iter = 0; iter < 3 && smoothed.Count >= 4; iter++)
+                {
+                    var next = new List<(Vector3 Pt, Vector3 Normal)>(smoothed.Count) { smoothed[0] };
+                    for (int i = 1; i < smoothed.Count - 1; i++)
+                    {
+                        Vector3 p = 0.25f * smoothed[i - 1].Pt + 0.5f * smoothed[i].Pt + 0.25f * smoothed[i + 1].Pt;
+                        next.Add((p, smoothed[i].Normal));
+                    }
+                    next.Add(smoothed[smoothed.Count - 1]);
+                    smoothed = next;
+                }
+
+                DrawDepthSplitCurveWithNormals(
+                    g,
+                    smoothed,
+                    camera,
+                    viewport,
+                    zBuf,
+                    frontPen,
+                    occludedPen,
+                    depthBias,
+                    forceLocalFront: false,
+                    overrideLocalFront: localFront);
+            }
+        }
+
+        private static List<List<(Vector3 Pt, Vector3 Normal)>> ExtractChainedPlaneSectionLoops(
+            TeddyMesh mesh,
+            Vector3 planeOrigin,
+            Vector3 planeNormal)
+        {
+            int vCount = mesh.Vertices.Count;
+            if (vCount < 3 || mesh.Triangles.Count == 0)
+                return new List<List<(Vector3, Vector3)>>();
+
+            float[] dist = new float[vCount];
+            for (int i = 0; i < vCount; i++)
+            {
+                float d = Vector3.Dot(mesh.Vertices[i] - planeOrigin, planeNormal);
+                if (MathF.Abs(d) < 1e-4f) d = d >= 0f ? 1e-4f : -1e-4f;
+                dist[i] = d;
+            }
+
+            var rawSegs = new List<(Vector3 A, Vector3 B, Vector3 Normal)>(64);
+            foreach (var tri in mesh.Triangles)
+            {
+                if (tri.V0 < 0 || tri.V0 >= vCount ||
+                    tri.V1 < 0 || tri.V1 >= vCount ||
+                    tri.V2 < 0 || tri.V2 >= vCount)
+                    continue;
+
+                int[] idx = { tri.V0, tri.V1, tri.V2 };
+                Vector3 hit0 = Vector3.Zero, hit1 = Vector3.Zero;
+                int hits = 0;
+
+                for (int e = 0; e < 3; e++)
+                {
+                    int ia = idx[e];
+                    int ib = idx[(e + 1) % 3];
+                    float da = dist[ia];
+                    float db = dist[ib];
+                    if ((da > 0f) != (db > 0f))
+                    {
+                        float t = da / (da - db);
+                        Vector3 p = Vector3.Lerp(mesh.Vertices[ia], mesh.Vertices[ib], t);
+                        if (hits == 0) hit0 = p;
+                        else if (hits == 1) hit1 = p;
+                        hits++;
+                    }
+                }
+
+                if (hits == 2 && Vector3.DistanceSquared(hit0, hit1) > 1e-4f)
+                {
+                    rawSegs.Add((hit0, hit1, tri.FaceNormal));
+                }
+            }
+
+            return ChainWorldSegments(rawSegs);
+        }
+
+        private static List<List<(Vector3 Pt, Vector3 Normal)>> ChainWorldSegments(
+            List<(Vector3 A, Vector3 B, Vector3 Normal)> segments)
+        {
+            var chains = new List<List<(Vector3 Pt, Vector3 Normal)>>();
+            if (segments.Count == 0) return chains;
+
+            static (int, int, int) Key(Vector3 p) =>
+                ((int)MathF.Round(p.X * 1.5f), (int)MathF.Round(p.Y * 1.5f), (int)MathF.Round(p.Z * 1.5f));
+
+            var adj = new Dictionary<(int, int, int), List<(int SegIdx, bool IsStart)>>();
+            for (int i = 0; i < segments.Count; i++)
+            {
+                var ka = Key(segments[i].A);
+                var kb = Key(segments[i].B);
+                if (!adj.TryGetValue(ka, out var la)) { la = new List<(int, bool)>(2); adj[ka] = la; }
+                if (!adj.TryGetValue(kb, out var lb)) { lb = new List<(int, bool)>(2); adj[kb] = lb; }
+                la.Add((i, true));
+                lb.Add((i, false));
+            }
+
+            bool[] used = new bool[segments.Count];
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < segments.Count; i++)
+                {
+                    if (used[i]) continue;
+                    var ka = Key(segments[i].A);
+                    var kb = Key(segments[i].B);
+
+                    bool startAtA = true;
+                    if (pass == 0)
+                    {
+                        if (adj[ka].Count == 2 && adj[kb].Count == 2) continue;
+                        if (adj[ka].Count == 2) startAtA = false;
+                    }
+
+                    used[i] = true;
+                    var chain = new List<(Vector3 Pt, Vector3 Normal)>(32);
+                    Vector3 firstPt = startAtA ? segments[i].A : segments[i].B;
+                    Vector3 currPt = startAtA ? segments[i].B : segments[i].A;
+                    chain.Add((firstPt, segments[i].Normal));
+                    chain.Add((currPt, segments[i].Normal));
+
+                    var currKey = Key(currPt);
+                    while (adj.TryGetValue(currKey, out var neighbors))
+                    {
+                        int nextSeg = -1;
+                        bool nextFromStart = true;
+                        foreach (var (sIdx, isStart) in neighbors)
+                        {
+                            if (!used[sIdx])
+                            {
+                                nextSeg = sIdx;
+                                nextFromStart = isStart;
+                                break;
+                            }
+                        }
+                        if (nextSeg < 0) break;
+
+                        used[nextSeg] = true;
+                        currPt = nextFromStart ? segments[nextSeg].B : segments[nextSeg].A;
+                        chain.Add((currPt, segments[nextSeg].Normal));
+                        currKey = Key(currPt);
+                    }
+
+                    if (chain.Count >= 2)
+                        chains.Add(chain);
+                }
+            }
+
+            return chains;
+        }
+
+        private static void DrawDepthSplitSegment3D(
+            Graphics g,
+            Vector3 wA,
+            Vector3 wB,
+            bool locallyFrontFacing,
+            VirtualTrackballCamera camera,
+            Size viewport,
+            SoftwareDepthBuffer? zBuf,
+            Pen frontPen,
+            Pen occludedPen,
+            float depthBias)
+        {
+            Vector3 sA = camera.ProjectToScreen(wA, viewport);
+            Vector3 sB = camera.ProjectToScreen(wB, viewport);
+            float dx = sB.X - sA.X;
+            float dy = sB.Y - sA.Y;
+            float segLen = MathF.Sqrt(dx * dx + dy * dy);
+            if (segLen < 0.5f) return;
+
+            if (!locallyFrontFacing || zBuf == null)
+            {
+                Pen chosen = locallyFrontFacing ? frontPen : occludedPen;
+                g.DrawLine(chosen, sA.X, sA.Y, sB.X, sB.Y);
+                return;
+            }
+
+            int steps = Math.Clamp((int)MathF.Ceiling(segLen / 5.5f), 1, 48);
+            var run = new List<PointF>(steps + 1);
+            bool? currentVis = null;
+
+            for (int k = 0; k < steps; k++)
+            {
+                float t0 = k / (float)steps;
+                float t1 = (k + 1) / (float)steps;
+                float tm = 0.5f * (t0 + t1);
+                Vector3 sm = Vector3.Lerp(sA, sB, tm);
+                bool vis = zBuf.IsPointVisible(sm.X, sm.Y, sm.Z, depthBias);
+
+                PointF p0 = new PointF(sA.X + dx * t0, sA.Y + dy * t0);
+                PointF p1 = new PointF(sA.X + dx * t1, sA.Y + dy * t1);
+
+                if (currentVis == null)
+                {
+                    currentVis = vis;
+                    run.Add(p0);
+                    run.Add(p1);
+                }
+                else if (currentVis.Value == vis)
+                {
+                    run.Add(p1);
+                }
+                else
+                {
+                    if (run.Count >= 2)
+                        g.DrawLines(currentVis.Value ? frontPen : occludedPen, run.ToArray());
+                    run.Clear();
+                    currentVis = vis;
+                    run.Add(p0);
+                    run.Add(p1);
+                }
+            }
+
+            if (run.Count >= 2 && currentVis.HasValue)
+                g.DrawLines(currentVis.Value ? frontPen : occludedPen, run.ToArray());
+        }
+
+        private static void DrawDepthSplitCurveWithNormals(
+            Graphics g,
+            List<(Vector3 Pt, Vector3 Normal)> curve,
+            VirtualTrackballCamera camera,
+            Size viewport,
+            SoftwareDepthBuffer? zBuf,
+            Pen frontPen,
+            Pen occludedPen,
+            float depthBias,
+            bool forceLocalFront = false,
+            bool? overrideLocalFront = null)
+        {
+            if (curve == null || curve.Count < 2) return;
+
+            var run = new List<PointF>(curve.Count);
+            bool? currentVis = null;
+
+            for (int i = 0; i < curve.Count - 1; i++)
+            {
+                Vector3 wA = curve[i].Pt;
+                Vector3 wB = curve[i + 1].Pt;
+                Vector3 sA = camera.ProjectToScreen(wA, viewport);
+                Vector3 sB = camera.ProjectToScreen(wB, viewport);
+                Vector3 sM = (sA + sB) * 0.5f;
+
+                bool localFront;
+                if (forceLocalFront)
+                {
+                    localFront = true;
+                }
+                else if (overrideLocalFront.HasValue)
+                {
+                    localFront = overrideLocalFront.Value;
+                }
+                else
+                {
+                    Vector3 nMid = curve[i].Normal + curve[i + 1].Normal;
+                    localFront = nMid.LengthSquared() < 1e-6f || camera.NormalToView(Vector3.Normalize(nMid)).Z >= -0.02f;
+                }
+
+                bool vis = localFront && (zBuf == null || zBuf.IsPointVisible(sM.X, sM.Y, sM.Z, depthBias));
+                PointF pA = new PointF(sA.X, sA.Y);
+                PointF pB = new PointF(sB.X, sB.Y);
+
+                if (currentVis == null)
+                {
+                    currentVis = vis;
+                    run.Add(pA);
+                    run.Add(pB);
+                }
+                else if (currentVis.Value == vis)
+                {
+                    run.Add(pB);
+                }
+                else
+                {
+                    if (run.Count >= 2)
+                        g.DrawLines(currentVis.Value ? frontPen : occludedPen, run.ToArray());
+                    run.Clear();
+                    currentVis = vis;
+                    run.Add(pA);
+                    run.Add(pB);
+                }
+            }
+
+            if (run.Count >= 2 && currentVis.HasValue)
+                g.DrawLines(currentVis.Value ? frontPen : occludedPen, run.ToArray());
+        }
+
+        private static void DrawPresetSurfaceAndCutLinesHiddenAware(
+            Graphics g,
+            TeddyMesh mesh,
+            Vector3 centerWorld,
+            VirtualTrackballCamera camera,
+            Size viewport,
+            bool isGhostPiece,
+            SoftwareDepthBuffer? zBuf,
+            Color defaultFrontColor,
+            Pen occludedPen)
+        {
+            foreach (var sl in mesh.SurfaceLines)
+            {
+                if (sl.Points.Count < 2) continue;
+                // Bỏ qua vệt highlight trắng thuần (dành cho nền tô đặc) khi đang ở chế độ khung nét trong suốt trên nền sáng
+                if (sl.StrokeColor.R > 240 && sl.StrokeColor.G > 240 && sl.StrokeColor.B > 240)
+                    continue;
+
+                Color fCol = isGhostPiece ? Color.FromArgb(115, sl.StrokeColor) : sl.StrokeColor;
+                using Pen fPen = new Pen(fCol, sl.StrokeWidth)
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round,
+                    LineJoin = LineJoin.Round
+                };
+                if (sl.IsDashed) fPen.DashPattern = new float[] { 3.5f, 2.5f };
+
+                var curve = new List<(Vector3 Pt, Vector3 Normal)>(sl.Points.Count + 1);
+                for (int i = 0; i < sl.Points.Count; i++)
+                {
+                    Vector3 p = sl.Points[i];
+                    Vector3 n = p - centerWorld;
+                    n = n.LengthSquared() > 1e-4f ? Vector3.Normalize(n) : Vector3.UnitZ;
+                    curve.Add((p, n));
+                }
+                if (sl.IsClosedRing && sl.Points.Count > 2)
+                    curve.Add(curve[0]);
+
+                DrawDepthSplitCurveWithNormals(g, curve, camera, viewport, zBuf, fPen, occludedPen, depthBias: 7.5f);
+            }
+
+            foreach (var cr in mesh.CutSectionRings)
+            {
+                if (cr.Points.Count < 2) continue;
+                Color cutCol = isGhostPiece ? Color.FromArgb(120, 225, 29, 72) : Color.FromArgb(240, 225, 29, 72);
+                using Pen cutFrontPen = new Pen(cutCol, isGhostPiece ? 2.2f : 2.9f)
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round,
+                    LineJoin = LineJoin.Round
+                };
+
+                var curve = new List<(Vector3 Pt, Vector3 Normal)>(cr.Points.Count + 1);
+                for (int i = 0; i < cr.Points.Count; i++)
+                    curve.Add((cr.Points[i], Vector3.Zero));
+                if (cr.IsClosedRing && cr.Points.Count > 2)
+                    curve.Add(curve[0]);
+
+                DrawDepthSplitCurveWithNormals(g, curve, camera, viewport, zBuf, cutFrontPen, occludedPen, depthBias: 8.5f, forceLocalFront: true);
+            }
+
+            if (mesh.ActiveBaseRing != null && mesh.ActiveBaseRing.Points.Count >= 2)
+            {
+                DrawSingle3DPolyline(g, mesh.ActiveBaseRing, camera, viewport, true, isGhostPiece,
+                    forceDashed: mesh.ActiveBaseRing.IsDashed, zBuf: null);
             }
         }
 

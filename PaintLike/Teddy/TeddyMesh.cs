@@ -687,9 +687,30 @@ namespace PaintLike.Teddy
                 mesh.Triangles.Add(new TeddyTriangle(southPoleIdx, lastRingStart + j, lastRingStart + next));
             }
 
+            // Bổ sung Trục Xương Sống 3D tâm cầu (O nối ra 6 cực ±X, ±Y, ±Z) cho chế độ [Lưới + Spine]
+            AddOrthogonalCenterSpine(mesh, radius);
+
             mesh.BuildConnectivity();
             mesh.RecalculateNormals();
             return mesh;
+        }
+
+        private static void AddOrthogonalCenterSpine(TeddyMesh mesh, float extent)
+        {
+            mesh.SpineVertices.Clear();
+            mesh.SpineEdges.Clear();
+            mesh.SpineVertices.Add(Vector3.Zero);               // 0: Tâm O
+            mesh.SpineVertices.Add(new Vector3(extent, 0f, 0f));  // 1: +X
+            mesh.SpineVertices.Add(new Vector3(-extent, 0f, 0f)); // 2: -X
+            mesh.SpineVertices.Add(new Vector3(0f, extent, 0f));  // 3: +Y
+            mesh.SpineVertices.Add(new Vector3(0f, -extent, 0f)); // 4: -Y
+            mesh.SpineVertices.Add(new Vector3(0f, 0f, extent));  // 5: +Z
+            mesh.SpineVertices.Add(new Vector3(0f, 0f, -extent)); // 6: -Z
+
+            for (int k = 1; k <= 6; k++)
+            {
+                mesh.SpineEdges.Add((0, k));
+            }
         }
 
         
@@ -758,8 +779,10 @@ namespace PaintLike.Teddy
             AddFaceGrid((u, v) => (u, N, v), true);  // Mặt trên (+Y)
             AddFaceGrid((u, v) => (u, 0, v), false); // Mặt dưới (-Y)
 
+            // Bổ sung Trục Xương Sống 3D nối tâm O tới 6 tâm mặt (±X, ±Y, ±Z) cho chế độ [Lưới + Spine]
+            AddOrthogonalCenterSpine(mesh, halfSize);
+
             mesh.BuildConnectivity();
-            mesh.SmoothMesh(1, 0.25f, -0.26f); // Bo nhẹ cạnh để hiển thị Pen-and-Ink đẹp mắt
             mesh.RecalculateNormals();
             return mesh;
         }
