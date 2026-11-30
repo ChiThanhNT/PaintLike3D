@@ -117,8 +117,6 @@ namespace PaintLike.Teddy
         private Bitmap? _lastViewportFrame = null;
         private Panel _viewportPanel = null!;
         private Panel _panelStatusBar = null!;
-        private Label _lblModeBadge = null!;
-        private Label _lblStatusText = null!;
         private Label _lblMeshStats = null!;
         private ToolTip _toolTip = null!;
         private readonly Dictionary<TeddyCutPattern, Button> _cutPatternButtons = new Dictionary<TeddyCutPattern, Button>();
@@ -468,31 +466,6 @@ namespace PaintLike.Teddy
                 e.Graphics.DrawLine(topBorder, 0, 0, _panelStatusBar.Width, 0);
             };
 
-            _lblModeBadge = new Label
-            {
-                AutoSize = false,
-                Location = new Point(10, 4),
-                Size = new Size(165, 22),
-                TextAlign = ContentAlignment.MiddleCenter,
-                Font = UITheme.FontSmallBold,
-                BackColor = UITheme.AccentPrimary,
-                ForeColor = Color.White,
-                Text = "2D SKETCH MODE"
-            };
-            _panelStatusBar.Controls.Add(_lblModeBadge);
-
-            _lblStatusText = new Label
-            {
-                AutoSize = false,
-                Location = new Point(184, 2),
-                Size = new Size(820, 26),
-                TextAlign = ContentAlignment.MiddleLeft,
-                Font = UITheme.FontSmall,
-                ForeColor = UITheme.TextPrimary,
-                Text = ""
-            };
-            _panelStatusBar.Controls.Add(_lblStatusText);
-
             _lblMeshStats = new Label
             {
                 Dock = DockStyle.Right,
@@ -660,9 +633,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Star,
                     CustomIconColor = Color.FromArgb(224, 122, 56),
                     Label = "Gấu Teddy",
-                    Shortcut = "Hình 1",
-                    Tooltip = "Triển khai phác thảo 2D Gấu Teddy (Hình 1 bài báo SIGGRAPH '99)",
-                    DismissOnExecute = false,
                     OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("TeddySilhouette", Color.FromArgb(244, 162, 97), "Gấu Teddy"); }
                 },
                 new Win11MenuItem
@@ -670,8 +640,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Circle,
                     CustomIconColor = Color.FromArgb(239, 68, 68),
                     Label = "Quả Cherry",
-                    Shortcut = "Hình 5c",
-                    Tooltip = "Triển khai phác thảo 2D Quả Cherry (Hình 5c bài báo)",
                     DismissOnExecute = false,
                     OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Cherry", Color.FromArgb(239, 68, 68), "Quả Cherry"); }
                 },
@@ -680,8 +648,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.CutWave,
                     CustomIconColor = Color.FromArgb(22, 163, 74),
                     Label = "Con Rắn",
-                    Shortcut = "Hình 5a",
-                    Tooltip = "Triển khai phác thảo 2D Con Rắn (Hình 5a bài báo)",
                     DismissOnExecute = false,
                     OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Snake", Color.FromArgb(34, 197, 94), "Con Rắn"); }
                 },
@@ -691,8 +657,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Circle,
                     CustomIconColor = Color.FromArgb(234, 88, 12),
                     Label = "Khối Cầu",
-                    Shortcut = "Cầu 3D",
-                    Tooltip = "Triển khai Hình Tròn 2D → bấm [Tạo Khối 3D] dựng Khối Cầu",
                     DismissOnExecute = false,
                     OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Sphere", Color.FromArgb(244, 162, 97), "Khối Cầu"); }
                 },
@@ -701,8 +665,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Rectangle,
                     CustomIconColor = Color.FromArgb(2, 132, 199),
                     Label = "Khối Hộp",
-                    Shortcut = "Hộp 3D",
-                    Tooltip = "Triển khai Hình Vuông 2D → bấm [Tạo Khối 3D] dựng Khối Hộp Lập Phương",
                     DismissOnExecute = false,
                     OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Cube", Color.FromArgb(99, 179, 237), "Khối Hộp"); }
                 },
@@ -711,8 +673,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Triangle,
                     CustomIconColor = Color.FromArgb(16, 185, 129),
                     Label = "Tam Giác",
-                    Shortcut = "Chóp 3D",
-                    Tooltip = "Triển khai Tam Giác 2D → bấm [Tạo Khối 3D] dựng Khối Chóp Đều",
                     DismissOnExecute = false,
                     OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Triangle", Color.FromArgb(16, 185, 129), "Tam Giác"); }
                 },
@@ -721,8 +681,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Star,
                     CustomIconColor = Color.FromArgb(217, 119, 6),
                     Label = "Ngôi Sao",
-                    Shortcut = "Sao 3D",
-                    Tooltip = "Triển khai Ngôi Sao 5 cánh 2D → bấm [Tạo Khối 3D] dựng Ngôi Sao 3D 20 mặt",
                     DismissOnExecute = false,
                     OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Star", Color.FromArgb(245, 158, 11), "Ngôi Sao"); }
                 },
@@ -731,8 +689,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Trapezoid,
                     CustomIconColor = Color.FromArgb(124, 58, 237),
                     Label = "Hình Thang",
-                    Shortcut = "Chóp cụt",
-                    Tooltip = "Triển khai Hình Thang Cân 2D → bấm [Tạo Khối 3D] dựng Khối Hình Thang / Chóp Cụt 3D",
                     DismissOnExecute = false,
                     OnClick = () => { CloseWin11SubMenu(); DeployPresetAs2DSketch("Trapezoid", Color.FromArgb(139, 92, 246), "Hình Thang"); }
                 }
@@ -758,22 +714,20 @@ namespace PaintLike.Teddy
 
             var stepSubItems = new List<Win11MenuItem>
             {
-                MakeStepItem("0. Mô hình Khối 3D", "0", TeddyAlgorithmStepView.Final3DModel, IconType.Cube3D, "Hiển thị mô hình 3D hoàn chỉnh (Phím 0)"),
-                MakeStepItem("1. Đa giác biên đều", "1", TeddyAlgorithmStepView.Step1_InitialPolygon2D, IconType.Hexagon, "Hình 13a: Đa giác biên 2D lấy mẫu cạnh đều (Phím 1)"),
-                MakeStepItem("2. Lưới CDT (T / S / J)", "2", TeddyAlgorithmStepView.Step2_CDT_T_S_J, IconType.Triangle, "Hình 13b: Lưới Constrained Delaunay & phân loại T/S/J (Phím 2)"),
-                MakeStepItem("3. Trục Chordal Axis thô", "3", TeddyAlgorithmStepView.Step3_RawChordalAxis, IconType.Line, "Hình 13c: Trục xương sống thô trước khi cắt tỉa (Phím 3)"),
-                MakeStepItem("4. Cắt tỉa & Trục Spine", "4", TeddyAlgorithmStepView.Step4_PruningAndSpine, IconType.Circle, "Hình 13e-f & 14: Cắt tỉa nửa đường tròn & rút trích Spine (Phím 4)"),
-                MakeStepItem("5. Khung sườn Oval 3D", "5", TeddyAlgorithmStepView.Step5_QuarterOvalRibs3D, IconType.Ellipse, "Hình 15b-c: Nâng cao độ Z & các cung sườn 1/4 elip (Phím 5)"),
-                MakeStepItem("6. Quét Đùn 2 con trỏ", "6", TeddyAlgorithmStepView.Step6_ExtrusionTwoPointer3D, IconType.Arrows, "Hình 17–19: Thang quét L↔R & lát cắt không xoắn RMF (Phím 6)"),
-                MakeStepItem("7. Vòm mượt Cubic Bezier", "7", TeddyAlgorithmStepView.Step7_BezierHoleSmoothing3D, IconType.Bezier, "Hình 10 & 21: Xóa lỗ, Steiner-CDT & vòm Cubic Bezier (Phím 7)"),
+                MakeStepItem("Mô hình Khối 3D", "0", TeddyAlgorithmStepView.Final3DModel, IconType.Cube3D, "Hiển thị mô hình 3D hoàn chỉnh (Phím 0)"),
+                MakeStepItem("Đa giác biên đều", "1", TeddyAlgorithmStepView.Step1_InitialPolygon2D, IconType.Hexagon, "Đa giác biên 2D lấy mẫu cạnh đều (Phím 1)"),
+                MakeStepItem("Lưới CDT (T / S / J)", "2", TeddyAlgorithmStepView.Step2_CDT_T_S_J, IconType.Triangle, "HLưới Constrained Delaunay & phân loại T/S/J (Phím 2)"),
+                MakeStepItem("Trục Chordal Axis thô", "3", TeddyAlgorithmStepView.Step3_RawChordalAxis, IconType.Line, "Trục xương sống thô trước khi cắt tỉa (Phím 3)"),
+                MakeStepItem("Cắt tỉa & Trục Spine", "4", TeddyAlgorithmStepView.Step4_PruningAndSpine, IconType.Circle, "Cắt tỉa nửa đường tròn & rút trích Spine (Phím 4)"),
+                MakeStepItem("Khung sườn Oval 3D", "5", TeddyAlgorithmStepView.Step5_QuarterOvalRibs3D, IconType.Ellipse, "Nâng cao độ Z & các cung sườn 1/4 elip (Phím 5)"),
+                MakeStepItem("Quét Đùn 2 con trỏ", "6", TeddyAlgorithmStepView.Step6_ExtrusionTwoPointer3D, IconType.Arrows, "Thang quét L↔R & lát cắt không xoắn RMF (Phím 6)"),
+                MakeStepItem("Vòm mượt Cubic Bezier", "7", TeddyAlgorithmStepView.Step7_BezierHoleSmoothing3D, IconType.Bezier, "Xóa lỗ, Steiner-CDT & vòm Cubic Bezier (Phím 7)"),
                 Win11MenuItem.Separator(),
                 new Win11MenuItem
                 {
                     Icon = IconType.Filter,
                     CustomIconColor = UITheme.AccentSecondary,
                     Label = "Tái chia lưới đẳng hướng",
-                    Shortcut = "Remesh",
-                    Tooltip = "Tái chia lưới đẳng hướng bảo toàn đa tạp 4 pha (Split / Collapse / Flip / Taubin)",
                     DismissOnExecute = true,
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyIsotropicRemeshOnActiveMesh(); }
                 },
@@ -782,8 +736,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Benchmark,
                     CustomIconColor = UITheme.AccentPrimary,
                     Label = "Đo kiểm định Euler (χ = 2)",
-                    Shortcut = "B",
-                    Tooltip = "Bật / tắt thẻ thông số kiểm định đa tạp kín Euler V - E + F = 2 (Phím B)",
                     DismissOnExecute = false,
                     IsChecked = () => _showBenchmarkOverlay,
                     OnClick = () =>
@@ -801,9 +753,7 @@ namespace PaintLike.Teddy
                     Icon = IconType.Cube3D,
                     CustomIconColor = UITheme.AccentPrimary,
                     Label = "Tạo Khối 3D",
-                    Shortcut = "Dựng khối",
                     IsPrimaryBold = true,
-                    Tooltip = "Chuyển toàn bộ nét phác thảo 2D hợp lệ thành các Khối 3D độc lập (CDT + Pruning + Oval)",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyInflate3DFromSketch(); }
                 },
                 new Win11MenuItem
@@ -811,8 +761,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Convert3DTo2D,
                     CustomIconColor = UITheme.AccentSecondary,
                     Label = "Chuyển 3D → 2D",
-                    Shortcut = "D",
-                    Tooltip = "Chuyển khối 3D đang chọn về lại nét vẽ 2D (Giữ Shift để chuyển tất cả khối 3D)",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyConvert3DTo2D(); }
                 },
                 Win11MenuItem.Separator(),
@@ -821,7 +769,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Star,
                     CustomIconColor = Color.FromArgb(217, 119, 6),
                     Label = "Mẫu hình 2D",
-                    Tooltip = "Chọn triển khai 8 mẫu hình phác thảo 2D (Gấu Teddy, Cherry, Con Rắn, Cầu, Hộp, Tam Giác, Sao, Hình Thang)",
                     SubItems = presetSubItems
                 },
                 Win11MenuItem.Separator(),
@@ -829,8 +776,6 @@ namespace PaintLike.Teddy
                 {
                     Icon = IconType.Rename,
                     Label = "Dán Nét 3D",
-                    Shortcut = "Shift: Gờ",
-                    Tooltip = "Dán nét 2D bám sát mặt trước khối 3D; gạch zíc-zắc để xóa nét; giữ Shift khi bấm để khắc Gờ Sắc 3D",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplySurfacePaintFromSketch(); }
                 },
                 new Win11MenuItem
@@ -838,8 +783,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.ColorPalette,
                     CustomIconColor = Color.FromArgb(124, 58, 237),
                     Label = "Tô Vùng 3D",
-                    Shortcut = "F",
-                    Tooltip = "Tô các mặt tam giác nằm trong Vòng Đế Đỏ hoặc nét khoanh 2D bằng Màu bút (Phím F)",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyFillRegionFromSketch(); }
                 },
                 new Win11MenuItem
@@ -847,7 +790,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Circle,
                     CustomIconColor = Color.FromArgb(220, 38, 38),
                     Label = "Đặt Vòng Đế",
-                    Tooltip = "Chiếu nét 2D khoanh kín trên mặt khối thành Vòng Đế Đỏ chuẩn bị cho Đùn/Khoét hoặc Mượt Bezier",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplySetBaseRingFromSketch(); }
                 },
                 new Win11MenuItem
@@ -855,8 +797,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Arrows,
                     CustomIconColor = UITheme.AccentSecondary,
                     Label = "Đùn / Khoét Khối 3D",
-                    Shortcut = "Shift: Rời",
-                    Tooltip = "Từ Vòng Đế Đỏ + nét vòm 2D → Đùn lồi hoặc Khoét lõm 2 con trỏ RMF (Giữ Shift để đùn thành khối rời)",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyExtrudeOrCavityFromSketch(); }
                 },
                 new Win11MenuItem
@@ -864,7 +804,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Scissors,
                     CustomIconColor = UITheme.AccentDanger,
                     Label = "Cắt Khối 3D",
-                    Tooltip = "Cắt tách đôi khối hoặc Cắn khuyết cục bộ theo nét cắt 2D & tự động đóng nắp phẳng Steiner-CDT",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyCut3DFromSketch(); }
                 },
                 new Win11MenuItem
@@ -872,7 +811,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Filter,
                     CustomIconColor = Color.FromArgb(5, 150, 105),
                     Label = "Làm Mượt Bezier",
-                    Tooltip = "Xóa lưới nhăn trong vòng khoanh & đắp vòm mượt Cubic Bezier khớp tiếp tuyến (hoặc Taubin toàn khối)",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyBezierSmoothFromSketch(); }
                 },
                 new Win11MenuItem
@@ -880,8 +818,6 @@ namespace PaintLike.Teddy
                     Icon = IconType.Bezier,
                     CustomIconColor = UITheme.AccentPrimary,
                     Label = "Uốn Khối 3D",
-                    Shortcut = "Shift: Xoắn",
-                    Tooltip = "Vẽ 1 nét (Auto-Spine Bend) hoặc 2 nét (Trục gốc → Dáng mới) để uốn khối; giữ Shift để Xoắn 3D (Twist)",
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ApplyBend3DFromSketch(); }
                 },
                 Win11MenuItem.Separator(),
@@ -889,8 +825,6 @@ namespace PaintLike.Teddy
                 {
                     Icon = IconType.Move4Way,
                     Label = "Di chuyển vật thể",
-                    Shortcut = "F1",
-                    Tooltip = "Bật / tắt chế độ kéo dời vật thể 3D & hình phác thảo 2D bằng Chuột Trái (Phím F1)",
                     IsChecked = () => _sketchToolMode == Sketch2DToolMode.Move3DMesh,
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ToggleMove3DMode(); }
                 },
@@ -898,8 +832,6 @@ namespace PaintLike.Teddy
                 {
                     Icon = IconType.Axes3D,
                     Label = "Nhập thủ công tọa độ",
-                    Shortcut = "T",
-                    Tooltip = "Mở / đóng bảng Nhập thủ công Tọa độ O(X, Y, Z) và Góc xoay trục (Rx°, Ry°, Rz°) (Phím T)",
                     IsChecked = () => _manualCoordPanel != null && _manualCoordPanel.Visible,
                     OnClick = () => { DismissContextToolbarIfUnpinned(); ToggleManualCoordPanel(focusFirstBox: true); }
                 },
@@ -908,7 +840,6 @@ namespace PaintLike.Teddy
                 {
                     Icon = IconType.Layers,
                     Label = "Bước thuật toán & Kiểm định",
-                    Tooltip = "Xem trực quan 7 bước giải thuật (Đa giác → CDT → Spine → Oval → Đùn → Bezier), Tái lưới & Đo Euler χ=2",
                     SubItems = stepSubItems
                 }
             };
@@ -1081,7 +1012,7 @@ namespace PaintLike.Teddy
             _floatingRightClickToolbar.BringToFront();
             _floatingRightClickToolbar.Invalidate();
 
-            UpdateStatus("Menu Chuột Phải (Windows 11): Chọn Thuật toán 3D, rê chuột mở [Mẫu hình 2D ›] hoặc [Bước thuật toán ›] (Bấm Ghim trên thanh đầu để giữ cố định).");
+            UpdateStatus("Bảng chức năng Thuật toán 3D");
         }
 
         private void HideFloatingRightClickToolbar()
@@ -1152,7 +1083,7 @@ namespace PaintLike.Teddy
                 ForeColor = UITheme.TextPrimary,
                 BackColor = Color.Transparent,
                 Cursor = Cursors.SizeAll,
-                Text = "📐 NHẬP THỦ CÔNG TRỤC TỌA ĐỘ"
+                Text = "NHẬP THỦ CÔNG TRỤC TỌA ĐỘ"
             };
             header.Controls.Add(lblHeader);
 
@@ -1186,7 +1117,7 @@ namespace PaintLike.Teddy
             BindDrag(lblHeader);
 
             Button btnClose = CreateRibbonButton(header, new Rectangle(233, 2, 24, 22), IconType.None, "✕", ButtonVariant.Default,
-                "Ẩn bảng nhập tọa độ (Bấm [Nhập Tọa Độ] hoặc phím T để mở lại)");
+                "Ẩn bảng nhập tọa độ ([Nhập Tọa Độ] hoặc phím T để mở lại)");
             btnClose.Click += (s, e) => ToggleManualCoordPanel();
             _manualCoordPanel.Controls.Add(header);
 
@@ -1355,12 +1286,12 @@ namespace PaintLike.Teddy
                     _numPosX.Focus();
                     _numPosX.Select(0, _numPosX.Text.Length);
                 }
-                UpdateStatus("Đang mở bảng Nhập thủ công Tọa độ O(X, Y, Z) & Góc xoay trục (Rx°, Ry°, Rz°).");
+                UpdateStatus("bảng Nhập thủ công Tọa độ O(X, Y, Z) & Góc xoay trục (Rx°, Ry°, Rz°).");
             }
             else
             {
                 _viewportPanel.Focus();
-                UpdateStatus("Đã ẩn bảng Nhập tọa độ. Nhấn [Nhập thủ công tọa độ] hoặc phím [T] để mở lại.");
+                UpdateStatus("Đã ẩn bảng Nhập tọa độ.");
             }
             _floatingRightClickToolbar?.Invalidate();
         }
@@ -1397,7 +1328,7 @@ namespace PaintLike.Teddy
                 Update2DToolSelection();
                 UpdateCutPatternToolbarState();
                 string pName = TeddyCutPatternGenerator.GetPatternDisplayName(pattern);
-                UpdateStatus($"Đã chọn nét 2D mẫu [{pName}]: Kéo Chuột Trái vẽ lên vùng nhìn, rồi bấm [Cắt Khối 3D] (hoặc [Tạo Khối 3D] nếu là Tự Do).");
+                UpdateStatus($"Đã chọn nét 2D mẫu [{pName}].");
                 _viewportPanel.Invalidate();
             };
             _panelTopRibbon.Controls.Add(btn);
@@ -1409,9 +1340,9 @@ namespace PaintLike.Teddy
             Graphics g = e.Graphics;
             g.Clear(UITheme.BgToolbar);
 
-            UITheme.DrawRibbonGroup(g, new Rectangle(8, 4, 479, 86), "KHỞI TẠO, HÌNH CƠ BẢN & PHÁC THẢO 2D");
+            UITheme.DrawRibbonGroup(g, new Rectangle(8, 4, 479, 86), "HÌNH CƠ BẢN");
             UITheme.DrawRibbonGroup(g, new Rectangle(492, 4, 286, 86), "CAMERA TRACKBALL & RENDER");
-            UITheme.DrawRibbonGroup(g, new Rectangle(783, 4, 348, 86), "MẪU ĐƯỜNG CẮT 3D & HIỂN THỊ MẶT CẮT");
+            UITheme.DrawRibbonGroup(g, new Rectangle(783, 4, 348, 86), "ĐƯỜNG CẮT 3D ");
             UITheme.DrawRibbonGroup(g, new Rectangle(1136, 4, 138, 86), "XUẤT .OBJ & ẢNH .PNG");
 
             using Pen bottomLine = new Pen(UITheme.BorderDefault, 1f);
@@ -1538,7 +1469,7 @@ namespace PaintLike.Teddy
                         _lastDragMousePos = e.Location;
                         _viewportPanel.Cursor = Cursors.SizeAll;
                         UpdateDeleteButtonState();
-                        UpdateStatus($"Đang di chuyển hình 2D [{hit2DMove.Label}] (Nhấn F1 để quay về chế độ Vẽ)...");
+                        UpdateStatus($"Đang di chuyển hình 2D [{hit2DMove.Label}]");
                         _viewportPanel.Invalidate();
                         return;
                     }
@@ -1551,7 +1482,7 @@ namespace PaintLike.Teddy
                         }
                         else
                         {
-                            UpdateStatus("Đang ở chế độ Di chuyển [F1]: Hãy kéo vào vật thể để di chuyển, hoặc nhấn [F1] để chuyển sang Vẽ 2D.");
+                            UpdateStatus("Đang ở chế độ Di chuyển.");
                         }
                         return;
                     }
@@ -1624,7 +1555,7 @@ namespace PaintLike.Teddy
                     }
                     SyncCameraPivotToActiveShape();
                     Vector3 p = _camera.PivotWorld;
-                    UpdateStatus($"Đang di chuyển hình 2D → O({(int)MathF.Round(p.X)}, {(int)MathF.Round(p.Y)}, {(int)MathF.Round(p.Z)}) [F1: Vẽ/Di chuyển]");
+                    UpdateStatus($"Đang di chuyển hình 2D → O({(int)MathF.Round(p.X)}, {(int)MathF.Round(p.Y)}, {(int)MathF.Round(p.Z)})");
                     _viewportPanel.Invalidate();
                 }
             }
@@ -1751,7 +1682,7 @@ namespace PaintLike.Teddy
                 else
                 {
                     SyncCameraPivotToActiveShape();
-                    UpdateStatus("Đã di chuyển hình 2D sang vị trí mới. Nhấn [F1] để chuyển về chế độ Vẽ.");
+                    UpdateStatus("Đã di chuyển hình 2D sang vị trí mới.");
                 }
                 _viewportPanel.Invalidate();
                 return;
@@ -1919,7 +1850,7 @@ namespace PaintLike.Teddy
                     _selectedMesh = cube;
                     _selectedSurfaceLine = null;
                     createdCount++;
-                    lastMsg = "Khối Hộp 3D (Subdivided Cube)";
+                    lastMsg = "Khối Hộp 3D";
                     consumed.Add(sk);
                     continue;
                 }
@@ -2087,7 +2018,7 @@ namespace PaintLike.Teddy
 
                 sw.Stop();
                 _lastAlgoExecutionMs = sw.Elapsed.TotalMilliseconds;
-                _lastAlgoName = "Convert 3D -> 2D";
+                _lastAlgoName = "3D -> 2D";
 
                 _selectedMesh = null;
                 _selectedSurfaceLine = null;
@@ -3689,33 +3620,6 @@ namespace PaintLike.Teddy
 
         private void UpdateStatus(string statusMessage)
         {
-            if (_sketchToolMode == Sketch2DToolMode.EraseStroke)
-            {
-                _lblModeBadge.Text = "2D ERASER MODE";
-                _lblModeBadge.BackColor = UITheme.AccentDanger;
-            }
-            else if (_sketchToolMode == Sketch2DToolMode.Move3DMesh || _isDraggingMesh3D || _isDraggingStroke2D)
-            {
-                _lblModeBadge.Text = "DI CHUYỂN [F1]";
-                _lblModeBadge.BackColor = UITheme.AccentSuccess;
-            }
-            else if (_activeCutPattern != TeddyCutPattern.Freehand)
-            {
-                _lblModeBadge.Text = $"2D CẮT: {_activeCutPattern.ToString().ToUpper()}";
-                _lblModeBadge.BackColor = UITheme.AccentWarning;
-            }
-            else if (_sceneMeshes.Any(m => m.ActiveBaseRing != null))
-            {
-                _lblModeBadge.Text = "VÒNG ĐẾ ĐỎ + 2D";
-                _lblModeBadge.BackColor = UITheme.AccentSecondary;
-            }
-            else
-            {
-                _lblModeBadge.Text = "VẼ 2D [F1: DỜI]";
-                _lblModeBadge.BackColor = UITheme.AccentPrimary;
-            }
-
-            _lblStatusText.Text = statusMessage;
             RefreshStatsLabel();
             SyncManualCoordInputsFromScene(force: false);
         }
@@ -3816,7 +3720,6 @@ namespace PaintLike.Teddy
                 _manualAxisOriginWorld = targetOrigin;
                 _manualAxisRotation = targetRot;
                 SyncCameraPivotToActiveShape();
-                _lblStatusText.Text = $"Đã đặt Hệ trục 3D tại O({(int)MathF.Round(targetOrigin.X)}, {(int)MathF.Round(targetOrigin.Y)}, {(int)MathF.Round(targetOrigin.Z)}) | Góc ({rx:F0}°, {ry:F0}°, {rz:F0}°).";
                 RefreshStatsLabel();
                 _viewportPanel.Invalidate();
                 return;
@@ -3844,7 +3747,6 @@ namespace PaintLike.Teddy
                     }
 
                     SyncCameraPivotToActiveShape();
-                    _lblStatusText.Text = $"Đã chuyển Khối 3D & Trục tới O({(int)MathF.Round(targetOrigin.X)}, {(int)MathF.Round(targetOrigin.Y)}, {(int)MathF.Round(targetOrigin.Z)}) | Góc ({rx:F0}°, {ry:F0}°, {rz:F0}°).";
                     RefreshStatsLabel();
                     _viewportPanel.Invalidate();
                     return;
@@ -3888,7 +3790,6 @@ namespace PaintLike.Teddy
                     }
 
                     SyncCameraPivotToActiveShape();
-                    _lblStatusText.Text = $"Đã dời nét phác thảo 2D & Trục tới O({(int)MathF.Round(targetOrigin.X)}, {(int)MathF.Round(targetOrigin.Y)}, {(int)MathF.Round(targetOrigin.Z)}).";
                     RefreshStatsLabel();
                     _viewportPanel.Invalidate();
                 }
@@ -4118,6 +4019,7 @@ namespace PaintLike.Teddy
                 PushUndoState();
                 _sketchLayer.RemoveSelectedOrLastStroke();
                 UpdateDeleteButtonState();
+
                 UpdateStatus("Đã xóa nét phác thảo 2D đang chọn. Bấm Ctrl+Z để hoàn tác.");
                 _viewportPanel.Invalidate();
                 return;

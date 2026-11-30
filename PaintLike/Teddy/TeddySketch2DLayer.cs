@@ -1050,12 +1050,6 @@ namespace PaintLike.Teddy
                     g.FillEllipse(dotBrush, startPt.X - 4.5f, startPt.Y - 4.5f, 9f, 9f);
                     g.DrawEllipse(whiteBorder, startPt.X - 4.5f, startPt.Y - 4.5f, 9f, 9f);
                 }
-
-                string badge = stroke.IsSelfIntersecting
-                    ? $"{stroke.Label} (⚠ Tự cắt)"
-                    : (stroke.IsClosed && !isCut ? $"{stroke.Label} (Kín)" : stroke.Label);
-                DrawTinyBadge(g, new Point((int)startPt.X + 8, (int)startPt.Y - 18), badge,
-                    stroke.IsSelfIntersecting ? Color.FromArgb(225, 29, 72) : Color.FromArgb(30, 58, 95));
             }
 
             // 2. Vẽ nét đang kéo trực tiếp bằng Chuột Trái

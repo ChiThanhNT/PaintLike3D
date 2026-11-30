@@ -309,7 +309,7 @@ namespace PaintLike.Teddy
                             mesh.BuildConnectivity();
                             mesh.RecalculateNormals();
 
-                            statusMessage = $"Đã Xóa lỗ & Đắp lưới Steiner-CDT + Cubic Bezier (TV2-09 Hình 10 & 21): {cdt.Triangles.Count} tam giác ({cdt.InsertedSteinerCount} điểm Steiner, góc min {cdt.MinAngleDegrees:F1}°)!";
+                            statusMessage = $"Đã Xóa lỗ & Đắp lưới Steiner-CDT + Cubic Bezier: {cdt.Triangles.Count} tam giác ({cdt.InsertedSteinerCount} điểm Steiner, góc min {cdt.MinAngleDegrees:F1}°)!";
                             return true;
                         }
                     }
@@ -544,7 +544,7 @@ namespace PaintLike.Teddy
             mesh.ActiveBaseRing = null;
             mesh.RecalculateNormals();
 
-            statusMessage = $"Đã làm mượt bề mặt vùng chọn bằng nội suy Bezier đa mặt phẳng (Hình 21c-d) trên {smoothedVertexCount} đỉnh.";
+            statusMessage = $"Đã làm mượt bề mặt vùng chọn bằng nội suy Bezier đa mặt phẳng trên {smoothedVertexCount} đỉnh.";
             return true;
         }
 
@@ -615,7 +615,7 @@ namespace PaintLike.Teddy
             }
 
             mesh.ActiveBaseRing = null;
-            statusMessage = $"Đã tô màu vùng chọn cho {paintedFaces} mặt tam giác (Hình 2 bài báo)!";
+            statusMessage = $"Đã tô màu vùng chọn cho {paintedFaces} mặt tam giác!";
             return paintedFaces > 0;
         }
 
@@ -755,7 +755,7 @@ namespace PaintLike.Teddy
             }
 
             mesh.RecalculateNormals();
-            statusMessage = "Đã hoàn tất phép Uốn biến dạng mô hình (Bending / Transformation - Hình 11)!";
+            statusMessage = "Đã hoàn tất phép Uốn biến dạng mô hình Bending / Transformation!";
             return true;
         }
 
@@ -810,7 +810,7 @@ namespace PaintLike.Teddy
             if (TryBendMeshWithStrokes(mesh, autoRefScreen, targetSk.Points, camera, viewport, out string bendMsg))
             {
                 consumedStrokes.Add(targetSk);
-                statusMessage = $"[Auto-Spine Bend (1 nét) - TV2-10] {bendMsg}";
+                statusMessage = $"[Auto-Spine Bend (1 nét) {bendMsg}";
                 return true;
             }
 
@@ -972,7 +972,7 @@ namespace PaintLike.Teddy
             TeddySurfacePaintOp.AddSurfaceLine(mesh, elevatedLine, creaseColor, 2.6f);
 
             mesh.RecalculateNormals();
-            statusMessage = $"Đã tạo gờ sắc 3D (Crease Stroke - TV2-10 Mục 8) dọc {displacedCount} đỉnh lưới!";
+            statusMessage = $"Đã tạo gờ sắc 3D (Crease Stroke) dọc {displacedCount} đỉnh lưới!";
             return displacedCount > 0;
         }
 
@@ -1040,7 +1040,7 @@ namespace PaintLike.Teddy
 
             mesh.RecalculateNormals();
             float deg = totalTwistRadians * (180f / MathF.PI);
-            statusMessage = $"Đã xoắn khối 3D (Twisting - TV2-10 Mục 8) góc tổng {deg:F0}° quanh trục đã vẽ!";
+            statusMessage = $"Đã xoắn khối 3D (Twisting) góc tổng {deg:F0}° quanh trục đã vẽ!";
             return true;
         }
 

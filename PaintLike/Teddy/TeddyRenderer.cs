@@ -1775,9 +1775,7 @@ namespace PaintLike.Teddy
                         foreach (var pt in boundScreen)
                             g.FillEllipse(vertBrush, pt.X - 3.5f, pt.Y - 3.5f, 7f, 7f);
                     }
-                    DrawStepLegendBanner(g, viewport,
-                        "BƯỚC 1 (Hình 13a): ĐA GIÁC PHẲNG 2D CHUẨN HÓA (UNIFORM EXTERNAL EDGES)",
-                        $"Nối điểm đầu-cuối và lấy mẫu đều thành {nBound} cạnh biên (External Edges) có độ dài bằng nhau.");
+                    
                     break;
                 }
 
@@ -1822,10 +1820,7 @@ namespace PaintLike.Teddy
                                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                         }
 
-                        g.DrawPolygon(extPen, boundScreen);
-                        DrawStepLegendBanner(g, viewport,
-                            "BƯỚC 2 (Hình 13b): CHIA TAM GIÁC CONSTRAINED DELAUNAY (CDT) & PHÂN LOẠI T / S / J",
-                            $"Terminal [T - Vàng]: {countT} (2 cạnh biên)  •  Sleeve [S - Tím]: {countS} (1 cạnh biên)  •  Junction [J - Đỏ]: {countJ} (0 cạnh biên)");
+                       
                     }
                     break;
                 }
@@ -1851,9 +1846,7 @@ namespace PaintLike.Teddy
                             g.DrawLine(axisPen, a, b);
                         }
                     }
-                    DrawStepLegendBanner(g, viewport,
-                        "BƯỚC 3 (Hình 13c): TRỤC CHORDAL AXIS THÔ (TRƯỚC KHI CẮT TỈA NHÁNH PHỤ)",
-                        "Nối trung điểm tất cả các cạnh trong của lưới CDT tạo thành cây xương sống thô có nhiều nhánh nhỏ ở biên.");
+
                     break;
                 }
 
@@ -1900,9 +1893,6 @@ namespace PaintLike.Teddy
                             g.FillEllipse(nodeBrush, p.X - 4f, p.Y - 4f, 8f, 8f);
                         }
                     }
-                    DrawStepLegendBanner(g, viewport,
-                        "BƯỚC 4 (Hình 13e-f & Hình 14): CẮT TỈA NỬA ĐƯỜNG TRÒN (PRUNING) & TRỤC XƯƠNG SỐNG (SPINE)",
-                        "Gộp các tam giác Terminal nằm trong nửa đường tròn (vòng tím đứt nét), chia quạt Fan (xanh lá) và rút trích trục Spine chính (cam đậm).");
                     break;
                 }
 
@@ -1941,9 +1931,6 @@ namespace PaintLike.Teddy
                             g.DrawLine(spineBotPen, a.X, a.Y, b.X, b.Y);
                         }
                     }
-                    DrawStepLegendBanner(g, viewport,
-                        "BƯỚC 5 (TV1-07, Hình 15b-c): NÂNG SPINE & CUNG 1/4 ELIP THEO GÓC θ (sin θ, cos θ)",
-                        $"Giữ Chuột Phải xoay 90° để thấy trục Spine (+Z đỏ, -Z xanh) & cung 1/4 elip K={TeddyInflationEngine.QuarterOvalSteps} tròn mượt tại biên Z=0!");
                     break;
                 }
 
@@ -2010,11 +1997,6 @@ namespace PaintLike.Teddy
                         g.DrawLines(strokePen, stPts);
                     }
 
-                    DrawStepLegendBanner(g, viewport,
-                        "BƯỚC 6 (TV2-07 & TV3-08, Hình 17–19): CHIẾU RING-NORMAL, QUÉT 2 CON TRỎ & KHUNG RMF",
-                        dbg.ExtrudeSweepRings3D.Count > 0
-                            ? $"Hiển thị Vòng Đế (đỏ), nét đùn Π_ext (xanh dương), các bậc 2 con trỏ L↔R (cam: {dbg.ExtrudePointerRungs3D.Count}) và lát cắt RMF (cyan)."
-                            : "Chưa có dữ liệu Đùn khối! Hãy [Đặt Vòng Đế] → vẽ nét vòm → bấm [Đùn / Khoét 3D] rồi quay lại Bước 6.");
                     break;
                 }
 
@@ -2068,11 +2050,6 @@ namespace PaintLike.Teddy
                         }
                     }
 
-                    DrawStepLegendBanner(g, viewport,
-                        "BƯỚC 7 (TV2-09 & TV3-08, Hình 10 & 21): XÓA LỖ, LƯỚI STEINER-CDT & VÒM CUBIC BEZIER",
-                        dbg.SmoothHoleBoundary3D.Count > 0
-                            ? $"Biên lỗ đã xóa lưới cũ (đỏ), lưới đắp Steiner-CDT (xanh lá: {dbg.SmoothSteinerTriangles3D.Count} mặt) và vòm tiếp tuyến Cubic Bezier (tím)."
-                            : "Chưa có dữ liệu Làm Mượt Bezier! Hãy khoanh vòng chọn trên khối và bấm [Mượt Bezier 3D] rồi xem Bước 7.");
                     break;
                 }
             }
@@ -2137,30 +2114,6 @@ namespace PaintLike.Teddy
             TextRenderer.DrawText(g, line4, UITheme.FontSmall, new Rectangle(card.X + 10, card.Y + 91, card.Width - 20, 18), UITheme.TextSecondary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
             g.SmoothingMode = oldMode;
-        }
-
-        private static void DrawStepLegendBanner(Graphics g, Size viewport, string title, string subtitle)
-        {
-            int w = Math.Min(820, viewport.Width - 28);
-            Rectangle rect = new Rectangle((viewport.Width - w) / 2, 12, w, 54);
-
-            using (GraphicsPath path = UITheme.CreateRoundedRect(rect, 8))
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(245, 255, 255, 255)))
-            using (Pen border = new Pen(Color.FromArgb(99, 102, 241), 1.5f))
-            {
-                g.FillPath(bg, path);
-                g.DrawPath(border, path);
-            }
-
-            TextRenderer.DrawText(g, title, UITheme.FontSmallBold,
-                new Rectangle(rect.X + 12, rect.Y + 6, rect.Width - 24, 20),
-                UITheme.AccentPrimary,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-
-            TextRenderer.DrawText(g, subtitle, UITheme.FontSmall,
-                new Rectangle(rect.X + 12, rect.Y + 26, rect.Width - 24, 22),
-                UITheme.TextPrimary,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
         // =========================================================================
