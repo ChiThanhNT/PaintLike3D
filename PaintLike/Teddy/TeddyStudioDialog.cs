@@ -48,6 +48,7 @@ namespace PaintLike.Teddy
         // Undo / Redo Kép (3D Mesh + 2D Sketch Buffer)
         private readonly Stack<StudioHistoryState> _undoStack = new Stack<StudioHistoryState>();
         private readonly Stack<StudioHistoryState> _redoStack = new Stack<StudioHistoryState>();
+        private bool _hasUnsavedChanges = false;
 
         // Trạng thái vẽ nét tạm thời trên Viewport
         private readonly List<PointF> _activeStroke = new List<PointF>();
@@ -202,6 +203,52 @@ namespace PaintLike.Teddy
                 _toolTip?.Dispose();
             }
             base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// [BUG-009] Ràng buộc nhắc lưu mô hình trước khi đóng cửa sổ nếu có thay đổi chưa lưu.
+        /// </summary>
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+            if (e.Cancel) return;
+
+            bool hasAnyContent = _sketchLayer.HasStrokes || _sceneMeshes.Any(m => !m.IsEmpty);
+            if (!_hasUnsavedChanges || !hasAnyContent)
+                return;
+
+            DialogResult result = MessageBox.Show(
+                this,
+                "Bạn có muốn lưu mô hình trước khi thoát không?\n(Do you want to save before exiting?)",
+                "Xác nhận lưu trước khi thoát",
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Question);
+
+            if (result == DialogResult.Cancel)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            if (result == DialogResult.Yes)
+            {
+                if (_sceneMeshes.Count == 0 || _sceneMeshes.All(m => m.IsEmpty))
+                {
+                    MessageBox.Show(
+                        this,
+                        "Chưa có khối 3D nào để lưu ra file .OBJ! Hãy bấm [Tạo Khối 3D] trước khi lưu, hoặc chọn [No] khi thoát để bỏ qua.",
+                        "Thông báo",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                    e.Cancel = true;
+                    return;
+                }
+
+                if (!TrySaveObjWithDialog())
+                {
+                    e.Cancel = true;
+                }
+            }
         }
 
         private void InitializeStudioLayout()
@@ -3837,6 +3884,7 @@ namespace PaintLike.Teddy
         {
             _undoStack.Push(CaptureHistoryState());
             _redoStack.Clear();
+            _hasUnsavedChanges = true;
         }
 
         private void RestoreFromUndoWithoutRedo()
@@ -3850,6 +3898,7 @@ namespace PaintLike.Teddy
             if (_undoStack.Count == 0) return;
             _redoStack.Push(CaptureHistoryState());
             ApplyHistoryState(_undoStack.Pop());
+            _hasUnsavedChanges = _undoStack.Count > 0;
             SyncCameraPivotToActiveShape();
             UpdateStatus("Đã hoàn tác thao tác trước đó.");
             _viewportPanel.Invalidate();
@@ -3860,6 +3909,7 @@ namespace PaintLike.Teddy
             if (_redoStack.Count == 0) return;
             _undoStack.Push(CaptureHistoryState());
             ApplyHistoryState(_redoStack.Pop());
+            _hasUnsavedChanges = true;
             SyncCameraPivotToActiveShape();
             UpdateStatus("Đã làm lại thao tác vừa hoàn tác.");
             _viewportPanel.Invalidate();
@@ -4363,6 +4413,7 @@ namespace PaintLike.Teddy
                     _sceneMeshes.Add(loaded);
                     _selectedMesh = loaded;
                     _selectedSurfaceLine = null;
+                    _hasUnsavedChanges = false;
                     _camera.Reset();
                     SetAlgorithmStepView(TeddyAlgorithmStepView.Final3DModel);
                     UpdateDeleteButtonState();
@@ -4378,11 +4429,16 @@ namespace PaintLike.Teddy
 
         private void BtnExportObj_Click(object? sender, EventArgs e)
         {
+            TrySaveObjWithDialog();
+        }
+
+        private bool TrySaveObjWithDialog()
+        {
             if (_sceneMeshes.Count == 0 || _sceneMeshes.All(m => m.IsEmpty))
             {
                 MessageBox.Show("Chưa có mô hình 3D nào để xuất! Hãy phác thảo 2D rồi bấm [Tạo Khối 3D] hoặc chọn Khối Cầu/Hộp.",
                     "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
+                return false;
             }
 
             using var sfd = new SaveFileDialog
@@ -4397,14 +4453,19 @@ namespace PaintLike.Teddy
                 try
                 {
                     ObjExporter.SaveToFile(_sceneMeshes, sfd.FileName);
+                    _hasUnsavedChanges = false;
                     string mtlName = System.IO.Path.GetFileName(System.IO.Path.ChangeExtension(sfd.FileName, ".mtl"));
                     UpdateStatus($"Đã xuất đa màu .OBJ + .MTL ({_sceneMeshes.Count(m => !m.IsEmpty)} vật thể): {System.IO.Path.GetFileName(sfd.FileName)} & {mtlName}");
+                    return true;
                 }
                 catch (Exception ex)
                 {
                     MessageBox.Show($"Lỗi khi lưu file .OBJ:\n{ex.Message}", "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return false;
                 }
             }
+
+            return false;
         }
 
         private void BtnExportPng_Click(object? sender, EventArgs e)
